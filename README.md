@@ -85,3 +85,12 @@ LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu python3 tests/test_ui.
 ## 배포 (표준 파이프라인)
 
 GitHub `stst12345/play-games` → Cloudflare Pages(프로젝트 `play-games`, Git 연결, 빌드 명령 없음, 출력 `public`) → D1 `play-games-db` 바인딩(wrangler.toml `DB`) → `play.1yeol.com` 커스텀 도메인(CNAME → `play-games.pages.dev`) → Google AdSense 3슬롯 · Search Console `sitemap.xml` 제출.
+
+## 라이브 상태 (2026-12-20)
+
+- **라이브**: https://play.1yeol.com · https://play.1yeol.com/en/ — HTTP 200 · SSL 정상 · `http→https` 301
+- **저장소**: https://github.com/stst12345/play-games (공개) · Pages `play-games` → https://play-games-7en.pages.dev
+- **D1**: `play-games-db` (`395f5f76-25ea-4c57-8de2-8b9902a5edd3`) — `scores`·`rate_events` 테이블 적용, `/api/health` db ok
+- **애드센스 3슬롯**: `1126050140`(상단 디스플레이, 라이브 렌더 986×280) · `7499886808`(중간 인아티클) · `9906044944`(하단 멀티플렉스) — 3슬롯 모두 `adsbygoogle-status=done` 요청 확인
+- **테스트**: 로컬 692건(core 253 · api 163 · i18n 123 · ui 153) + 라이브 검증 87/87 (`work/play-games-live-check.py`, `work/play-games-live/`)
+- **서치콘솔**: `sitemap.xml` 제출 성공(4 URL), `https://play.1yeol.com/` 색인 생성 요청은 일일 할당량 초과로 다음 날 이월
