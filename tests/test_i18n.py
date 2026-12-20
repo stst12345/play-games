@@ -86,6 +86,20 @@ def main():
     check("ko 키 개수 = en 키 개수", len(ko), len(en))
     check("ko/en 키 집합 동일", sorted(set(ko) ^ set(en)), [])
     check_true("사전 150키 이상", len(ko) >= 150, f"{len(ko)}키")
+    for k in ["nav.leaderboard", "lb.title", "lb.sub", "lb.resultTitle", "lb.period.all", "lb.period.today",
+              "lb.loading", "lb.error", "lb.empty", "lb.mine", "lb.summary",
+              "lb.rule.reaction", "lb.rule.sequence", "lb.rule.memory",
+              "lb.form.label", "lb.form.placeholder", "lb.form.hint", "lb.form.submit", "lb.form.submitting", "lb.form.success",
+              "lb.err.required", "lb.err.length", "lb.err.chars", "lb.err.profanity", "lb.err.notEligible",
+              "lb.err.already", "lb.err.notFound", "lb.err.rate", "lb.err.server",
+              "result.rankFirst", "result.rankInTop10", "result.rankOutTop10", "result.rankNotEligible"]:
+        check_true(f"순위표 사전 키 {k}", k in ko and k in en)
+    check_true("ko 순위표 제목", "TOP 10" in ko["lb.title"] and "순위표" in ko["lb.title"])
+    check_true("en 순위표 제목", "TOP 10" in en["lb.title"] and "Leaderboard" in en["lb.title"])
+    check_true("ko 1위까지 문구", "1위까지" in ko["result.rankInTop10"] and "{gap}" in ko["result.rankInTop10"])
+    check_true("ko 10위까지 문구", "10위까지" in ko["result.rankOutTop10"] and "{gap}" in ko["result.rankOutTop10"])
+    check_true("en 1위까지 문구", "No. 1" in en["result.rankInTop10"] and "{gap}" in en["result.rankInTop10"])
+    check_true("en 10위까지 문구", "top 10" in en["result.rankOutTop10"] and "{gap}" in en["result.rankOutTop10"])
     empties = [k for k in ko if not str(ko[k]).strip() or not str(en[k]).strip()]
     check("빈 번역 없음", empties, [])
     ph_bad = [k for k in ko if placeholders(str(ko[k])) != placeholders(str(en[k]))]
@@ -128,6 +142,12 @@ def main():
         "reaction.roundDone", "reaction.roundTime", "sequence.countdownGo",
         "memory.level", "memory.grid", "memory.watch", "memory.input", "memory.correct", "memory.wrong",
         "challenge.line", "challenge.lineNoP", "brand.name",
+        "lb.loading", "lb.error", "lb.empty", "lb.mine", "lb.summary",
+        "lb.form.submitting", "lb.form.success",
+        "lb.err.required", "lb.err.length", "lb.err.chars", "lb.err.profanity", "lb.err.notEligible",
+        "lb.err.already", "lb.err.notFound", "lb.err.rate", "lb.err.server",
+        "result.rankFirst", "result.rankInTop10", "result.rankOutTop10", "result.rankNotEligible",
+        "lb.rule.reaction", "lb.rule.sequence", "lb.rule.memory",
     ]
     missing_dyn = sorted(k for k in dynamic_keys | set(composed) if k not in ko)
     check("app.js 동적 t() 키 전부 사전에 존재", missing_dyn, [])
@@ -198,7 +218,35 @@ def main():
         check_true(f"{label} 하단 autorelaxed", bool(re.search(r'data-ad-format="autorelaxed"[\s\S]{0,120}data-ad-slot="9906044944"', html)))
         check_true(f"{label} 광고 3곳 aria-label", html.count('data-i18n-attr="aria-label:a11y.adArea"') == 3)
 
+    print("\n[6b. 실시간 TOP 10 순위표 UI (KR/EN 정적)")
+    for label, html in (("KO", html_ko), ("EN", html_en)):
+        check(f"{label} 순위표 섹션", html.count('id="leaderboard"'), 1)
+        check(f"{label} 허브 순위표 위젯", html.count('id="lb-hub"'), 1)
+        check(f"{label} 결과 순위표 위젯", html.count('id="lb-result"'), 1)
+        check(f"{label} 순위표 위젯 2개", html.count('class="lb-widget'), 2)
+        check(f"{label} 게임 탭 3개×2", html.count('data-lb-game="reaction"') + html.count('data-lb-game="sequence"') + html.count('data-lb-game="memory"'), 6)
+        check(f"{label} 기간 탭 전체/오늘 ×2", html.count('data-lb-period="all"') + html.count('data-lb-period="today"'), 4)
+        check(f"{label} 탭 role=tab", html.count('role="tab"'), 10)
+        check(f"{label} 닉네임 폼", html.count('id="lb-form"'), 1)
+        check_true(f"{label} 닉네임 입력 maxlength 12", 'id="lb-nickname"' in html and 'maxlength="12"' in html)
+        check_true(f"{label} 순위표에 기록 올리기 버튼", 'id="lb-submit"' in html)
+        check_true(f"{label} 경쟁 문구 자리", 'id="res-rank-box"' in html and 'id="res-rank-line"' in html)
+        check_true(f"{label} 등록 완료 문구 자리", 'id="lb-form-done"' in html)
+        check_true(f"{label} 폼 숨김 기본", 'id="lb-form" hidden' in html and 'id="res-rank-box" hidden' in html)
+        check_true(f"{label} 빈 목록/상태 자리", html.count('class="lb-list"') == 2 and html.count('class="lb-status"') == 2)
+        check_true(f"{label} 순위표 nav 링크", 'href="#leaderboard"' in html)
+    check_true("EN 순위표 제목 정적 번역", "Live TOP 10 Leaderboard" in html_en)
+    check_true("EN 기간 탭 번역", ">All time<" in html_en and ">Today<" in html_en)
+    check_true("EN 등록 버튼 번역", "Post to leaderboard" in html_en)
+    check_true("EN 폼 라벨 번역", "Leave a nickname to join the leaderboard" in html_en)
+    check_true("EN placeholder 번역", 'placeholder="Nickname (2–12 characters)"' in html_en)
+    check_true("EN 닉네임 힌트 번역", "once per play" in html_en)
+    check_true("KO 순위표 제목", "실시간 TOP 10 순위표" in html_ko)
+    check_true("KO 안내 문구", "닉네임을 남기면 게임별 TOP 10에" in html_ko)
+
     print("\n[7. 사이트맵 · robots · ads.txt · _headers · 개인정보]")
+    check_true("KO privacy 닉네임 고지", "순위표 닉네임(선택)" in priv_ko and "play_mine_v1" in priv_ko)
+    check_true("EN privacy nickname notice", "Leaderboard nickname (optional)" in priv_en and "play_mine_v1" in priv_en)
     ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9", "xhtml": "http://www.w3.org/1999/xhtml"}
     root = ET.fromstring(sitemap)
     urls = root.findall("sm:url", ns)

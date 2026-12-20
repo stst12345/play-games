@@ -29,7 +29,7 @@
 <meta name="twitter:description" content="반응속도 테스트, 1~25 타임어택, 기억력 패턴. 1분이면 끝나고 결과 카드 PNG로 공유!" data-i18n-attr="content:meta.twDesc">
 <meta name="twitter:image" content="https://play.1yeol.com/og-image.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23191651'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle'%3E%F0%9F%8E%AE%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261220a">
+<link rel="stylesheet" href="style.css?v=20261220b">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3132562341790872" crossorigin="anonymous"></script>
 <script type="application/ld+json">
 {
@@ -47,7 +47,7 @@
       "browserRequirements": "JavaScript 지원 브라우저",
       "datePublished": "2026-12-20",
       "dateModified": "2026-12-20",
-      "description": "로그인 없이 브라우저에서 바로 즐기는 무료 두뇌·반응속도 미니게임 3종입니다. 반응속도 테스트(5회 평균 ms), 1~25 숫자 순서 터치 타임어택, 기억력 패턴 테스트(3×3→4×4→5×5)를 제공하며, 게임이 끝나면 등급·전체 백분위·결과 카드 PNG 저장·도전 링크 공유를 지원합니다.",
+      "description": "로그인 없이 브라우저에서 바로 즐기는 무료 두뇌·반응속도 미니게임 3종입니다. 반응속도 테스트(5회 평균 ms), 1~25 숫자 순서 터치 타임어택, 기억력 패턴 테스트(3×3→4×4→5×5)를 제공하며, 게임이 끝나면 등급·전체 백분위·실시간 TOP 10 순위표(전체·오늘)·결과 카드 PNG 저장·도전 링크 공유를 지원합니다.",
       "offers": {
         "@type": "Offer",
         "price": "0",
@@ -57,8 +57,8 @@
         "반응속도 테스트: 초록 신호까지 걸린 시간을 5회 측정해 평균(ms)과 백분위 계산",
         "1~25 숫자 순서 터치: 5×5 랜덤 숫자판에서 1부터 25까지 최단 시간(초) 기록",
         "기억력 패턴 테스트: 3×3→4×4→5×5 판에서 빛난 칸을 기억해 맞히는 최고 레벨 도전",
-        "게임 완료 시 등급·전체 백분위와 canvas 결과 카드 PNG 저장, 도전 링크 복사 공유",
-        "로그인 없음·개인정보 없음 — 익명 점수 통계만 저장하고 최고 기록은 브라우저에 보관",
+        "게임 완료 시 등급·전체 백분위, 실시간 TOP 10 순위표(전체·오늘), canvas 결과 카드 PNG 저장·도전 링크 공유",
+        "로그인 없음·익명 통계 — 순위표 등록 시에만 선택 입력한 닉네임을 저장하고 최고 기록은 브라우저에 보관",
         "모바일 원터치와 PC 마우스·키보드 지원, 한국어/영어 자동 전환"
       ]
     },
@@ -79,7 +79,7 @@
           "name": "점수는 어디에 저장되나요?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "게임 종류·점수·시각·언어만 익명 통계로 Cloudflare D1에 저장합니다. 이름·이메일·전화번호·계정 정보는 수집하지 않으며, 내 최고 기록은 브라우저 localStorage에만 저장됩니다."
+            "text": "게임 종류·점수·시각·언어만 익명 통계로 Cloudflare D1에 저장합니다. 순위표에 등록할 때 직접 입력한 닉네임(선택)이 그 기록과 함께 저장되며, 실명·이메일·전화번호·계정 정보는 수집하지 않습니다. 내 최고 기록은 브라우저 localStorage에만 저장됩니다."
           }
         },
         {
@@ -131,6 +131,7 @@
     </a>
     <nav class="topnav" aria-label="주요 메뉴" data-i18n-attr="aria-label:a11y.nav">
       <a href="#hub" data-i18n="nav.games">게임 고르기</a>
+      <a href="#leaderboard" data-i18n="nav.leaderboard">순위표</a>
       <a href="#about" data-i18n="nav.about">게임 소개</a>
       <a href="#faq" data-i18n="nav.faq">FAQ</a>
       <a class="nav-privacy" href="/privacy" data-i18n="nav.privacy" data-i18n-attr="href:link.privacy">개인정보</a>
@@ -221,6 +222,31 @@
     </div>
   </section>
 
+  <!-- 실시간 TOP 10 순위표 (게임 조작 영역 바깥 · 허브 화면) -->
+  <section id="leaderboard" class="section lb-section" aria-labelledby="lb-title">
+    <div class="wrap">
+      <p class="section-kicker" data-i18n="lb.kicker">실시간 순위표</p>
+      <h2 id="lb-title" data-i18n="lb.title">🏆 실시간 TOP 10 순위표</h2>
+      <p class="section-sub" data-i18n="lb.sub">닉네임을 남기면 게임별 TOP 10에 기록이 올라가요. 게임과 기간(전체·오늘)을 골라 확인해 보세요.</p>
+      <div class="lb-widget" id="lb-hub" data-lb-scope="hub">
+        <div class="lb-controls">
+          <div class="lb-tabs" role="tablist" aria-label="게임 선택" data-i18n-attr="aria-label:lb.a11y.gameTabs">
+            <button type="button" class="lb-tab is-on" data-lb-game="reaction" role="tab" aria-selected="true" data-i18n="card.reaction.short">반응속도</button>
+            <button type="button" class="lb-tab" data-lb-game="sequence" role="tab" aria-selected="false" data-i18n="card.sequence.short">1~25 타임어택</button>
+            <button type="button" class="lb-tab" data-lb-game="memory" role="tab" aria-selected="false" data-i18n="card.memory.short">기억력 패턴</button>
+          </div>
+          <div class="lb-tabs" role="tablist" aria-label="기간 선택" data-i18n-attr="aria-label:lb.a11y.periodTabs">
+            <button type="button" class="lb-tab is-on" data-lb-period="all" role="tab" aria-selected="true" data-i18n="lb.period.all">전체</button>
+            <button type="button" class="lb-tab" data-lb-period="today" role="tab" aria-selected="false" data-i18n="lb.period.today">오늘</button>
+          </div>
+        </div>
+        <ol class="lb-list" aria-live="polite"></ol>
+        <p class="lb-summary" hidden></p>
+        <p class="lb-status" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+
   <section id="game-view" class="section game-view" hidden aria-live="polite">
     <div class="wrap">
       <div class="game-head">
@@ -282,6 +308,19 @@
         <p class="res-stats" id="res-stats"></p>
         <p class="res-note" id="res-local-note" data-i18n="result.localNote" hidden>서버에 연결하지 못해 내장 기준 분포로 계산한 참고 백분위예요. 기록은 기기에만 저장됩니다.</p>
         <p class="res-newbest" id="res-newbest" data-i18n="result.newBest" hidden>🎉 내 최고 기록 갱신!</p>
+        <div class="res-rank-box" id="res-rank-box" hidden>
+          <p class="res-rank" id="res-rank-line" aria-live="polite"></p>
+        </div>
+        <form class="lb-form" id="lb-form" hidden novalidate>
+          <label class="lb-form-label" for="lb-nickname" data-i18n="lb.form.label">닉네임을 남기고 순위표에 올리기</label>
+          <div class="lb-form-row">
+            <input id="lb-nickname" class="lb-input" type="text" name="nickname" maxlength="12" autocomplete="off" spellcheck="false" placeholder="닉네임 (2~12자)" data-i18n-attr="placeholder:lb.form.placeholder" aria-describedby="lb-form-hint lb-form-msg">
+            <button type="submit" id="lb-submit" class="btn-primary lb-submit" data-i18n="lb.form.submit">순위표에 기록 올리기</button>
+          </div>
+          <p class="lb-form-hint" id="lb-form-hint" data-i18n="lb.form.hint">한글·영문·숫자·공백·_·- 사용 · 2~12자 · 한 판당 1회 등록</p>
+          <p class="lb-form-msg" id="lb-form-msg" aria-live="polite"></p>
+        </form>
+        <p class="lb-form-done" id="lb-form-done" hidden aria-live="polite"></p>
         <div class="res-card-wrap">
           <canvas id="result-canvas" width="1080" height="1080" aria-hidden="true"></canvas>
         </div>
@@ -293,6 +332,23 @@
           <button type="button" id="res-other" class="btn-ghost" data-i18n="result.other">다른 게임 보기</button>
         </div>
         <p class="res-copy-msg" id="res-copy-msg" aria-live="polite"></p>
+        <div class="lb-widget lb-result-widget" id="lb-result" data-lb-scope="result">
+          <h4 class="lb-result-title" data-i18n="lb.resultTitle">🏆 실시간 TOP 10 순위표</h4>
+          <div class="lb-controls">
+            <div class="lb-tabs" role="tablist" aria-label="게임 선택" data-i18n-attr="aria-label:lb.a11y.gameTabs">
+              <button type="button" class="lb-tab is-on" data-lb-game="reaction" role="tab" aria-selected="true" data-i18n="card.reaction.short">반응속도</button>
+              <button type="button" class="lb-tab" data-lb-game="sequence" role="tab" aria-selected="false" data-i18n="card.sequence.short">1~25 타임어택</button>
+              <button type="button" class="lb-tab" data-lb-game="memory" role="tab" aria-selected="false" data-i18n="card.memory.short">기억력 패턴</button>
+            </div>
+            <div class="lb-tabs" role="tablist" aria-label="기간 선택" data-i18n-attr="aria-label:lb.a11y.periodTabs">
+              <button type="button" class="lb-tab is-on" data-lb-period="all" role="tab" aria-selected="true" data-i18n="lb.period.all">전체</button>
+              <button type="button" class="lb-tab" data-lb-period="today" role="tab" aria-selected="false" data-i18n="lb.period.today">오늘</button>
+            </div>
+          </div>
+          <ol class="lb-list" aria-live="polite"></ol>
+          <p class="lb-summary" hidden></p>
+          <p class="lb-status" aria-live="polite"></p>
+        </div>
       </div>
 
     </div>
@@ -398,6 +454,6 @@
 
 <script src="i18n-data.js"></script>
 <script src="i18n.js"></script>
-<script src="app.js?v=20261220a"></script>
+<script src="app.js?v=20261220b"></script>
 </body>
 </html>

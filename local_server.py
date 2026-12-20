@@ -39,6 +39,24 @@ GAMES = {
 GAME_KEYS = list(GAMES.keys())
 KST = timezone(timedelta(hours=9))
 
+# ── 실시간 TOP 10 순위표 규칙 (functions/api/[[path]].js 와 동일) ──
+LEADERBOARD_LIMIT = 10
+LEADERBOARD_ALIASES = {"numbers": "sequence"}
+LEADERBOARD_RULES = {
+    "reaction": {"min": 100, "max": None},   # 100ms 이상만 등재 (매크로·비정상 차단)
+    "sequence": {"min": 3.0, "max": None},   # 3.0초 이상만 등재
+    "memory": {"min": 1, "max": 25},         # 레벨 1~25 만 등재
+}
+NICKNAME_MIN = 2
+NICKNAME_MAX = 12
+NICKNAME_PROFANITY = [
+    "시발", "씨발", "씨팔", "시팔", "개새끼", "새끼", "병신", "지랄", "좆", "좆같", "엿먹",
+    "미친놈", "미친년", "개년", "개놈", "니미", "엠창", "창녀", "걸레", "똥개", "꺼져",
+    "죽어라", "ㅅㅂ", "ㅂㅅ", "ㅈㄴ", "야동", "섹스", "자위", "강간", "성폭행",
+    "fuck", "shit", "bitch", "asshole", "bastard", "cunt", "dick", "cock", "pussy",
+    "whore", "slut", "nigger", "nigga", "faggot", "porn", "penis", "vagina", "boobs", "motherf",
+]
+
 _db_lock = threading.Lock()
 
 
@@ -219,6 +237,199 @@ def rate_limit(env_limit):
         return RATE_LIMIT_DEFAULT
 
 
+# ───────────────────────────── 순위표 · 닉네임 규칙 ─────────────────────────────
+
+def leaderboard_game(raw):
+    """game 파라미터 정규화 — 기존 키(reaction·sequence·memory) + 별칭 numbers→sequence."""
+    g = raw.strip().lower() if isinstance(raw, str) else ""
+    if g in LEADERBOARD_ALIASES:
+        return LEADERBOARD_ALIASES[g]
+    return g if g in GAME_KEYS else None
+
+
+def escape_html(s):
+    return (str("" if s is None else s)
+            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;").replace("'", "&#39;"))
+
+
+def normalize_nickname(raw):
+    if not isinstance(raw, str):
+        return ""
+    return re.sub(r"\s+", " ", raw).strip()
+
+
+def is_allowed_nickname_char(ch):
+    cp = ord(ch)
+    if 0xAC00 <= cp <= 0xD7A3 or 0x3131 <= cp <= 0x318E or 0x1100 <= cp <= 0x11FF:
+        return True  # 한글 음절 · 호환 자모 · 자모
+    if 65 <= cp <= 90 or 97 <= cp <= 122 or 48 <= cp <= 57:
+        return True  # 영문 · 숫자
+    return cp in (32, 95, 45)  # 공백 _ -
+
+
+def validate_nickname(raw):
+    if not isinstance(raw, str):
+        return {"code": "validation", "field": "nickname", "reason": "required", "message": "닉네임을 입력해 주세요."}
+    nick = normalize_nickname(raw)
+    if not nick:
+        return {"code": "validation", "field": "nickname", "reason": "required", "message": "닉네임을 입력해 주세요."}
+    if len(nick) < NICKNAME_MIN or len(nick) > NICKNAME_MAX:
+        return {"code": "validation", "field": "nickname", "reason": "length", "message": "닉네임은 2~12자로 입력해 주세요."}
+    for ch in nick:
+        if not is_allowed_nickname_char(ch):
+            return {"code": "validation", "field": "nickname", "reason": "chars", "message": "닉네임에는 한글, 영문, 숫자, 공백, _, - 만 사용할 수 있어요."}
+    compact = re.sub(r"[\s_-]+", "", nick.lower())
+    for term in NICKNAME_PROFANITY:
+        if term in compact:
+            return {"code": "validation", "field": "nickname", "reason": "profanity", "message": "닉네임에 사용할 수 없는 단어가 들어 있어요."}
+    return {"code": "ok", "data": {"nickname": escape_html(nick)}}
+
+
+def is_leaderboard_eligible(game, value):
+    rule = LEADERBOARD_RULES.get(game)
+    if not rule:
+        return False
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(v):
+        return False
+    if rule["min"] is not None and v < rule["min"]:
+        return False
+    if rule["max"] is not None and v > rule["max"]:
+        return False
+    return True
+
+
+def clean_value(game, value):
+    decimals = GAMES[game]["decimals"]
+    v = round_to(float(value), decimals)
+    return int(v) if decimals == 0 else v
+
+
+def eligible_clause(game):
+    rule = LEADERBOARD_RULES[game]
+    if rule["max"] is not None:
+        return "value >= ? AND value <= ?", [rule["min"], rule["max"]]
+    return "value >= ?", [rule["min"]]
+
+
+def leaderboard_scope(game, period):
+    clause, rule_params = eligible_clause(game)
+    sql = f"game = ? AND nickname IS NOT NULL AND {clause}"
+    out = [game] + list(rule_params)
+    if period == "today":
+        sql += " AND created_at >= ?"
+        out.append(kst_day_start_iso())
+    return sql, out
+
+
+def leaderboard_payload(conn, game, period):
+    g = GAMES[game]
+    order = "ASC" if g["lowerBetter"] else "DESC"
+    where, params = leaderboard_scope(game, period)
+    rows = db_all(
+        conn,
+        f"SELECT id, nickname, value, created_at FROM scores WHERE {where} ORDER BY value {order}, created_at ASC, id ASC LIMIT {LEADERBOARD_LIMIT}",
+        params,
+    )
+    cnt = db_first(conn, f"SELECT COUNT(*) AS n FROM scores WHERE {where}", params)
+    count = int(cnt["n"] or 0) if cnt else 0
+    entries = []
+    prev_val = None
+    prev_rank = 0
+    for i, row in enumerate(rows[:LEADERBOARD_LIMIT]):
+        val = clean_value(game, row["value"])
+        rank = prev_rank if (i > 0 and val == prev_val) else i + 1
+        prev_val, prev_rank = val, rank
+        entries.append({"rank": rank, "nickname": str(row["nickname"]), "score": val, "created_at": str(row["created_at"])})
+    return {
+        "ok": True,
+        "game": game,
+        "period": period,
+        "order": "asc" if g["lowerBetter"] else "desc",
+        "lowerBetter": bool(g["lowerBetter"]),
+        "limit": LEADERBOARD_LIMIT,
+        "entries": entries,
+        "count": count,
+        "topScore": entries[0]["score"] if entries else None,
+        "tenthScore": entries[LEADERBOARD_LIMIT - 1]["score"] if len(entries) >= LEADERBOARD_LIMIT else None,
+        "updatedAt": utc_now(),
+    }
+
+
+def rank_info(conn, game, value):
+    """전체(all) 랭킹 기준 내 기록의 순위와 격차 — 등재 기준 미달이면 rank=None."""
+    g = GAMES[game]
+    eligible = is_leaderboard_eligible(game, value)
+    where, params = leaderboard_scope(game, "all")
+    order = "ASC" if g["lowerBetter"] else "DESC"
+    cmp_op = "<" if g["lowerBetter"] else ">"
+    cnt = db_first(conn, f"SELECT COUNT(*) AS n FROM scores WHERE {where}", params)
+    count = int(cnt["n"] or 0) if cnt else 0
+    top_row = db_first(conn, f"SELECT value FROM scores WHERE {where} ORDER BY value {order}, created_at ASC, id ASC LIMIT 1", params)
+    tenth_row = db_first(conn, f"SELECT value FROM scores WHERE {where} ORDER BY value {order}, created_at ASC, id ASC LIMIT 1 OFFSET {LEADERBOARD_LIMIT - 1}", params)
+    top_score = clean_value(game, top_row["value"]) if top_row else None
+    tenth_score = clean_value(game, tenth_row["value"]) if tenth_row else None
+    info = {
+        "eligible": bool(eligible), "rank": None, "in_top10": False,
+        "gap_to_top10": None, "gap_to_1st": None,
+        "leaderboardCount": count, "topScore": top_score, "tenthScore": tenth_score,
+    }
+    if not eligible:
+        return info
+    better = db_first(conn, f"SELECT COUNT(*) AS n FROM scores WHERE {where} AND value {cmp_op} ?", params + [value])
+    rank = 1 + (int(better["n"] or 0) if better else 0)
+    v = clean_value(game, value)
+    info["rank"] = rank
+    info["in_top10"] = rank <= LEADERBOARD_LIMIT
+    if info["in_top10"]:
+        if top_score is None:
+            info["gap_to_1st"] = 0
+        else:
+            gap = (v - top_score) if g["lowerBetter"] else (top_score - v)
+            info["gap_to_1st"] = clean_value(game, max(0.0, gap))
+    elif tenth_score is not None:
+        gap = (v - tenth_score) if g["lowerBetter"] else (tenth_score - v)
+        info["gap_to_top10"] = clean_value(game, max(0.0, gap))
+    return info
+
+
+def score_payload(conn, game, value, score_id, registered, nickname, not_eligible_reason=None):
+    p = percentile_for(conn, game, value)
+    s = game_stats(conn, game)
+    info = rank_info(conn, game, value)
+    value = clean_value(game, value)
+    data = {
+        "ok": True,
+        "id": score_id,
+        "game": game,
+        "value": value,
+        "percentile": p["percentile"],
+        "top": top_from_percentile(p["percentile"]),
+        "grade": grade_for(game, value),
+        "total": s["count"],
+        "avg": s["avg"],
+        "best": s["best"],
+        "eligible": info["eligible"],
+        "registered": bool(registered),
+        "nickname": nickname if registered else None,
+        "rank": info["rank"],
+        "in_top10": info["in_top10"],
+        "gap_to_top10": info["gap_to_top10"],
+        "gap_to_1st": info["gap_to_1st"],
+        "leaderboardCount": info["leaderboardCount"],
+        "topScore": info["topScore"],
+        "tenthScore": info["tenthScore"],
+        "message": "순위표에 등록했어요." if registered else ("순위표 등재 기준에 미달해 통계에만 저장했어요." if not_eligible_reason else "기록을 저장했어요."),
+    }
+    if not_eligible_reason:
+        data["reason"] = "not_eligible"
+    return data
+
+
 # ───────────────────────────── DB ─────────────────────────────
 
 def connect(db_path):
@@ -230,6 +441,12 @@ def connect(db_path):
 def init_db(db_path):
     conn = connect(db_path)
     try:
+        # 기존 DB 호환 마이그레이션: nickname 컬럼이 없으면 먼저 추가한 뒤 스키마(부분 인덱스 포함)를 적용한다.
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if "scores" in tables:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(scores)")}
+            if "nickname" not in cols:
+                conn.execute("ALTER TABLE scores ADD COLUMN nickname TEXT")
         conn.executescript(SCHEMA.read_text(encoding="utf-8"))
         conn.commit()
     finally:
@@ -323,6 +540,12 @@ class Api:
                 "games": GAME_KEYS,
                 "baselineWeight": BASELINE_WEIGHT,
                 "rateLimitPerHour": self._limit(),
+                "leaderboard": {
+                    "limit": LEADERBOARD_LIMIT,
+                    "periods": ["all", "today"],
+                    "rules": LEADERBOARD_RULES,
+                    "nickname": {"min": NICKNAME_MIN, "max": NICKNAME_MAX},
+                },
             }
         if path == "/api/stats":
             if method != "GET":
@@ -370,6 +593,22 @@ class Api:
                 "avg": s["avg"],
                 "best": s["best"],
             }
+        if path == "/api/leaderboard":
+            if method != "GET":
+                return self.err(405, "method_not_allowed", "허용되지 않는 요청 방식이에요.")
+            raw_game = (query.get("game") or [""])[0]
+            game = leaderboard_game(raw_game)
+            if not game:
+                return self.err(400, "validation", "게임 종류가 올바르지 않아요.", {"fields": {"game": "게임 종류가 올바르지 않아요."}})
+            period = ((query.get("period") or [""])[0] or "all").strip().lower()
+            if period not in ("all", "today"):
+                return self.err(400, "validation", "기간은 all 또는 today 만 가능해요.", {"fields": {"period": "기간은 all 또는 today 만 가능해요."}})
+            conn = connect(self.db_path)
+            try:
+                payload = leaderboard_payload(conn, game, period)
+            finally:
+                conn.close()
+            return 200, payload
         if path == "/api/scores":
             if method != "POST":
                 return self.err(405, "method_not_allowed", "허용되지 않는 요청 방식이에요.")
@@ -377,11 +616,72 @@ class Api:
                 return self.err(400, "invalid_json", "요청 형식이 올바르지 않아요.")
             if isinstance(body.get("website"), str) and body.get("website").strip():
                 return self.err(400, "spam", "요청을 처리할 수 없어요.")
+            key = hashlib.sha256(f"{client_ip or 'local'}|play-scores-v1".encode()).hexdigest()[:32]
+            limit = self._limit()
+
+            # ── 닉네임 등록 모드: 이미 저장된 익명 기록 1건에 닉네임을 붙인다 (한 판당 1회) ──
+            score_id_raw = body.get("scoreId", body.get("id"))
+            has_score_id = score_id_raw is not None and not isinstance(score_id_raw, bool) and score_id_raw != ""
+            if has_score_id:
+                try:
+                    if isinstance(score_id_raw, bool):
+                        raise ValueError
+                    if isinstance(score_id_raw, float) and not score_id_raw.is_integer():
+                        raise ValueError
+                    score_id = int(score_id_raw)
+                    if score_id <= 0:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    return self.err(400, "validation", "기록 번호가 올바르지 않아요.", {"fields": {"scoreId": "기록 번호가 올바르지 않아요."}})
+                nick = validate_nickname(body.get("nickname"))
+                if nick["code"] != "ok":
+                    return self.err(400, "validation", nick["message"], {"reason": nick["reason"], "fields": {"nickname": nick["message"]}})
+                nickname = nick["data"]["nickname"]
+                with _db_lock:
+                    conn = connect(self.db_path)
+                    try:
+                        row = db_first(conn, "SELECT id, game, value, lang, nickname, created_at FROM scores WHERE id = ?", (score_id,))
+                        if not row:
+                            return self.err(404, "not_found", "기록을 찾을 수 없어요.")
+                        if row["nickname"] is not None:
+                            return self.err(409, "already_registered", "이미 순위표에 등록한 기록이에요.")
+                        game = str(row["game"])
+                        if game not in GAME_KEYS:
+                            return self.err(400, "validation", "게임 종류가 올바르지 않아요.")
+                        value = clean_value(game, row["value"])
+                        if not is_leaderboard_eligible(game, value):
+                            return self.err(400, "not_eligible", "이 기록은 순위표 등재 기준에 미달해 올릴 수 없어요.", {"eligible": False, "game": game, "value": value, "rule": LEADERBOARD_RULES[game]})
+                        recent = db_first(
+                            conn,
+                            "SELECT COUNT(*) AS n FROM rate_events WHERE client_key = ? AND action = 'leaderboard' AND created_at >= ?",
+                            (key, utc_iso_before(3600)),
+                        )
+                        if int(recent["n"] or 0) >= limit:
+                            return self.err(429, "rate_limited", "등록 요청이 너무 많아요. 잠시 후 다시 시도해 주세요.")
+                        now = utc_now()
+                        conn.execute("INSERT INTO rate_events (client_key, action, created_at) VALUES (?, 'leaderboard', ?)", (key, now))
+                        conn.execute("UPDATE scores SET nickname = ? WHERE id = ? AND nickname IS NULL", (nickname, score_id))
+                        conn.commit()
+                        payload = score_payload(conn, game, value, score_id, True, nickname)
+                    finally:
+                        conn.close()
+                return 200, payload
+
+            # ── 점수 저장 모드 (기존 익명 통계 저장 유지 + 선택 닉네임) ──
             validated = validate_score(body)
             if validated["code"] != "ok":
                 return self.err(400, "validation", validated["message"], {"fields": {validated.get("field", "value"): validated["message"]}})
             game, value, lang = validated["data"]["game"], validated["data"]["value"], validated["data"]["lang"]
-            key = hashlib.sha256(f"{client_ip or 'local'}|play-scores-v1".encode()).hexdigest()[:32]
+            nickname_to_store = None
+            nickname_requested = False
+            raw_nick = body.get("nickname")
+            if raw_nick is not None and not (isinstance(raw_nick, str) and normalize_nickname(raw_nick) == ""):
+                nickname_requested = True
+                nick = validate_nickname(raw_nick)
+                if nick["code"] != "ok":
+                    return self.err(400, "validation", nick["message"], {"reason": nick["reason"], "fields": {"nickname": nick["message"]}})
+                if is_leaderboard_eligible(game, value):
+                    nickname_to_store = nick["data"]["nickname"]
             with _db_lock:
                 conn = connect(self.db_path)
                 try:
@@ -390,29 +690,21 @@ class Api:
                         "SELECT COUNT(*) AS n FROM rate_events WHERE client_key = ? AND action = 'score' AND created_at >= ?",
                         (key, utc_iso_before(3600)),
                     )
-                    if int(recent["n"] or 0) >= self._limit():
+                    if int(recent["n"] or 0) >= limit:
                         return self.err(429, "rate_limited", "기록이 너무 많아요. 잠시 후 다시 시도해 주세요.")
                     now = utc_now()
                     conn.execute("INSERT INTO rate_events (client_key, action, created_at) VALUES (?, 'score', ?)", (key, now))
-                    conn.execute("INSERT INTO scores (game, value, lang, created_at) VALUES (?, ?, ?, ?)", (game, value, lang, now))
+                    cur = conn.execute(
+                        "INSERT INTO scores (game, value, lang, created_at, nickname) VALUES (?, ?, ?, ?, ?)",
+                        (game, value, lang, now, nickname_to_store),
+                    )
+                    new_id = cur.lastrowid
                     conn.commit()
-                    p = percentile_for(conn, game, value)
-                    s = game_stats(conn, game)
+                    payload = score_payload(conn, game, value, new_id, nickname_to_store is not None, nickname_to_store,
+                                            "not_eligible" if (nickname_requested and nickname_to_store is None) else None)
                 finally:
                     conn.close()
-            top = top_from_percentile(p["percentile"])
-            return 201, {
-                "ok": True,
-                "game": game,
-                "value": value,
-                "percentile": p["percentile"],
-                "top": top,
-                "grade": grade_for(game, value),
-                "total": s["count"],
-                "avg": s["avg"],
-                "best": s["best"],
-                "message": "기록을 저장했어요.",
-            }
+            return 201, payload
         return self.err(404, "not_found", "없는 API 주소예요.")
 
     @staticmethod

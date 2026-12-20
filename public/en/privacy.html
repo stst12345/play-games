@@ -35,15 +35,16 @@
   </div>
 
   <h2>1. What we collect and why</h2>
-  <p>Mini Game Hub is an anonymous service: there is no sign-up, no login, and we do not ask for your name, email address or phone number. There are no comments.</p>
+  <p>Mini Game Hub is an anonymous service: there is no sign-up or login, and we do not ask for your real name, email address or phone number. There are no comments. The only thing you can choose to enter is a nickname when you post a score to the live leaderboard.</p>
   <ul>
     <li><strong>Anonymous score statistics</strong>: the game type (Reaction Time, 1–25, Memory), the score value, the language setting (ko/en) and the time of the record are stored in a Cloudflare D1 database purely to calculate averages and percentiles. No information that could identify you is included.</li>
+    <li><strong>Leaderboard nickname (optional)</strong>: only if you choose to post a result to the leaderboard, the nickname you type (2–12 characters) is stored in Cloudflare D1 with the score and time and shown publicly on the live TOP 10 leaderboard (all time and today). It is a display name you choose yourself, does not need to be your real name, and is never linked to your real name, email or phone number. If you do not post it, it is not stored, and it is always rendered as plain text.</li>
     <li><strong>Connection data</strong>: to prevent spam and automated submissions, a hash (first 32 characters of SHA-256) of your IP address combined with a fixed string is used only for a one-hour submission rate limit. The raw IP address is not stored.</li>
-    <li><strong>Browser storage (localStorage)</strong>: your language choice (<code>play_lang</code>) and personal bests (<code>play_best_v1</code>: best score per game) stay in your browser only and are never sent to the server.</li>
+    <li><strong>Browser storage (localStorage)</strong>: your language choice (<code>play_lang</code>), personal bests (<code>play_best_v1</code>: best score per game) and the leaderboard entry you registered (<code>play_mine_v1</code>: nickname and score per game) stay in your browser only and are never sent to the server (except the nickname and score you choose to submit).</li>
   </ul>
 
   <h2>2. What we do not collect</h2>
-  <p>We do not collect your name, email, phone number, address, account information, contacts, location or photos. We do not request camera, microphone or location permissions.</p>
+  <p>We do not collect your real name, email, phone number, address, account information, contacts, location or photos. We do not request camera, microphone or location permissions. A leaderboard nickname is a display name you choose yourself; we never ask for your real name or contact details.</p>
 
   <h2>3. Third-party services</h2>
   <ul>
@@ -52,14 +53,15 @@
   </ul>
 
   <h2>4. Retention</h2>
-  <p>Anonymous score statistics are kept for as long as the service operates. Rate-limit records are short-lived. Values in browser storage disappear whenever you clear your browser data.</p>
+  <p>Anonymous score statistics and leaderboard nicknames are kept for as long as the service operates. Rate-limit records are short-lived. Values in browser storage disappear whenever you clear your browser data.</p>
 
   <h2>5. Result card images</h2>
   <p>The PNG result card is generated entirely in your browser (canvas); the image is never uploaded to or stored on a server. A copied challenge link contains only the game type, score and top-percent figure in the address.</p>
 
   <h2>6. Your choices</h2>
   <ul>
-    <li>Clearing your site data (localStorage) deletes your language setting and personal bests.</li>
+    <li>Clearing your site data (localStorage) deletes your language setting, personal bests and your saved leaderboard entry.</li>
+    <li>If you do not enter a nickname, no display name is shown publicly for your score.</li>
     <li>You can turn off personalised ads in <a href="https://adssettings.google.com" rel="noopener nofollow" target="_blank">Google Ads Settings</a>.</li>
     <li>Because the anonymous statistics contain nothing that identifies you, individual records cannot be singled out for deletion.</li>
   </ul>

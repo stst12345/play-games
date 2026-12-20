@@ -254,7 +254,10 @@ def main():
     exported = (
         "GAMES, GAME_KEYS, ADSENSE_SLOTS, ADSENSE_CLIENT, BASELINE_WEIGHT, RATE_LIMIT_DEFAULT, "
         "gradeReaction, gradeSequence, gradeMemory, gradeFor, normalCdf, baselinePercentile, "
-        "blendedPercentile, topFromPercentile, validateScore, roundTo, round1, clamp, avgForGame, rateLimit"
+        "blendedPercentile, topFromPercentile, validateScore, roundTo, round1, clamp, avgForGame, rateLimit, "
+        "LEADERBOARD_LIMIT, LEADERBOARD_ALIASES, LEADERBOARD_RULES, NICKNAME_MIN, NICKNAME_MAX, NICKNAME_PROFANITY, "
+        "leaderboardGame, escapeHtml, normalizeNickname, isAllowedNicknameChar, validateNickname, "
+        "isLeaderboardEligible, cleanValue, eligibleClause"
     )
     fctx = quickjs.Context()
     fctx.eval("var P = (function(){\n" + fn_src + "\nreturn { " + exported + " };\n})();")
@@ -327,11 +330,104 @@ def main():
     check("rateLimit 기본", fctx.eval("P.rateLimit({})"), 200)
     check("rateLimit env", fctx.eval("P.rateLimit({RATE_LIMIT_PER_HOUR: '50'})"), 50)
 
+    print("\n[5b. 순위표 규칙 · 닉네임 검증 (PlayCore ↔ Python 패리티)]")
+    check("LEADERBOARD_LIMIT 10", fctx.eval("P.LEADERBOARD_LIMIT"), 10)
+    check("LEADERBOARD_RULES 대응", pj(jsval(fctx, "P.LEADERBOARD_RULES")), local_server.LEADERBOARD_RULES)
+    check("LEADERBOARD_RULES 반응속도 100ms 이상", pj(jsval(fctx, "P.LEADERBOARD_RULES.reaction")), {"min": 100, "max": None})
+    check("LEADERBOARD_RULES 1~25 3.0초 이상", pj(jsval(fctx, "P.LEADERBOARD_RULES.sequence")), {"min": 3.0, "max": None})
+    check("LEADERBOARD_RULES 기억력 1~25", pj(jsval(fctx, "P.LEADERBOARD_RULES.memory")), {"min": 1, "max": 25})
+    check("NICKNAME 2~12자", (fctx.eval("P.NICKNAME_MIN"), fctx.eval("P.NICKNAME_MAX")), (2, 12))
+    check("NICKNAME_PROFANITY JS↔Py 동일", pj(jsval(fctx, "P.NICKNAME_PROFANITY")), local_server.NICKNAME_PROFANITY)
+    check_true("비속어 목록 20개 이상", len(local_server.NICKNAME_PROFANITY) >= 20, len(local_server.NICKNAME_PROFANITY))
+
+    check("leaderboardGame numbers 별칭", pj(jsval(fctx, "P.leaderboardGame('numbers')")), "sequence")
+    check("leaderboardGame 대문자·공백", pj(jsval(fctx, "P.leaderboardGame(' Reaction ')")), "reaction")
+    check("leaderboardGame memory", pj(jsval(fctx, "P.leaderboardGame('memory')")), "memory")
+    check("leaderboardGame 없는 게임", pj(jsval(fctx, "P.leaderboardGame('nope')")), None)
+    check("leaderboardGame 빈 값", pj(jsval(fctx, "P.leaderboardGame('')")), None)
+    check("leaderboardGame Py 별칭", local_server.leaderboard_game("numbers"), "sequence")
+    check("leaderboardGame Py 없는 게임", local_server.leaderboard_game("nope"), None)
+
+    check("escapeHtml 특수문자", pj(jsval(fctx, "P.escapeHtml('<b>&\"\\'</b>')")), local_server.escape_html("<b>&\"'</b>"))
+    check("escapeHtml 결과", pj(jsval(fctx, "P.escapeHtml('<b>&\"\\'</b>')")), "&lt;b&gt;&amp;&quot;&#39;&lt;/b&gt;")
+
+    # (원본, 코드, 이유, 저장 닉네임 or None)
+    nick_cases = [
+        ("  철수  ", "ok", None, "철수"),
+        ("김 철수", "ok", None, "김 철수"),
+        ("철수  영수", "ok", None, "철수 영수"),
+        ("user_01-a", "ok", None, "user_01-a"),
+        ("가나다라마바사아자차카타", "ok", None, "가나다라마바사아자차카타"),
+        ("열두글자닉네임테스트", "ok", None, "열두글자닉네임테스트"),
+        ("가나다라마바사아자차카타파", "validation", "length", None),
+        ("A", "validation", "length", None),
+        ("", "validation", "required", None),
+        ("   ", "validation", "required", None),
+        ("abc<script>", "validation", "chars", None),
+        ("<b>hi</b>", "validation", "chars", None),
+        ("img srcx", "ok", None, "img srcx"),
+        ("<img src=x>", "validation", "chars", None),
+        ("a&b", "validation", "chars", None),
+        ("😀😀", "validation", "chars", None),
+        ("시발", "validation", "profanity", None),
+        ("시 발", "validation", "profanity", None),
+        ("FUCKyou", "validation", "profanity", None),
+        ("abc_def-gh", "ok", None, "abc_def-gh"),
+        (None, "validation", "required", None),
+        (123, "validation", "required", None),
+        ("tab\there", "ok", None, "tab here"),
+        ("새끼손가락", "validation", "profanity", None),
+    ]
+    for raw, want_code, want_reason, want_nick in nick_cases:
+        j = pj(jsval(fctx, "P.validateNickname(" + json.dumps(raw, ensure_ascii=False) + ")"))
+        py = local_server.validate_nickname(raw)
+        label = repr(raw)[:28]
+        check(f"validateNickname {label} code", j["code"], want_code)
+        check(f"validateNickname {label} Py↔JS code", py["code"], j["code"])
+        if want_code == "ok":
+            check(f"validateNickname {label} 저장값", j["data"]["nickname"], want_nick)
+            check(f"validateNickname {label} Py 저장값", py["data"]["nickname"], want_nick)
+        else:
+            check(f"validateNickname {label} reason", j.get("reason"), want_reason)
+            check(f"validateNickname {label} Py reason", py.get("reason"), want_reason)
+            check(f"validateNickname {label} message JS↔Py", py.get("message"), j.get("message"))
+
+    elig_cases = [
+        ("reaction", 99, False), ("reaction", 100, True), ("reaction", 250, True),
+        ("sequence", 2.99, False), ("sequence", 3.0, True), ("sequence", 25, True),
+        ("memory", 0, False), ("memory", 1, True), ("memory", 25, True), ("memory", 26, False),
+        ("nope", 5, False),
+    ]
+    for game, val, want in elig_cases:
+        js_e = bool(fctx.eval(f"P.isLeaderboardEligible('{game}', {val})"))
+        py_e = local_server.is_leaderboard_eligible(game, val)
+        check(f"isLeaderboardEligible({game},{val})", js_e, want)
+        check(f"isLeaderboardEligible({game},{val}) JS↔Py", py_e, js_e)
+    check("eligibleClause memory", pj(jsval(fctx, "P.eligibleClause('memory')")), {"sql": "value >= ? AND value <= ?", "params": [1, 25]})
+    check("eligibleClause reaction", pj(jsval(fctx, "P.eligibleClause('reaction')")), {"sql": "value >= ?", "params": [100]})
+    check("cleanValue reaction 정수", fctx.eval("P.cleanValue('reaction', 245.6)"), 246)
+    check("cleanValue sequence 2자리", fctx.eval("P.cleanValue('sequence', 18.426)"), 18.43)
+    check("cleanValue Py sequence", local_server.clean_value("sequence", 18.426), 18.43)
+
+    # PlayCore(app.js) 닉네임·순위 기준 ↔ Python 패리티
+    ctx2 = build_play_ctx()
+    ctx2.eval("var C = window.PlayCore;")
+    check("PlayCore LEADERBOARD_RULES", pj(jsval(ctx2, "C.LEADERBOARD_RULES")), local_server.LEADERBOARD_RULES)
+    for raw, want_code, want_reason, want_nick in nick_cases[:12]:
+        j = pj(jsval(ctx2, "C.validateNickname(" + json.dumps(raw, ensure_ascii=False) + ")"))
+        check(f"PlayCore validateNickname {repr(raw)[:20]} code", j["code"], want_code)
+    check("PlayCore formatLbDate all", pj(jsval(ctx2, "C.formatLbDate('2026-12-20T10:30:00.000Z','all')")), "12/20")
+    check("PlayCore formatLbDate today", pj(jsval(ctx2, "C.formatLbDate('2026-12-20T10:30:00.000Z','today')")), "19:30")
+    check("PlayCore formatLbDate KST 자정 경계", pj(jsval(ctx2, "C.formatLbDate('2026-12-19T16:05:00.000Z','today')")), "01:05")
+    check("PlayCore formatLbDate 잘못된 값", pj(jsval(ctx2, "C.formatLbDate('nope','all')")), "")
+    check("PlayCore isLeaderboardEligible", bool(ctx2.eval("C.isLeaderboardEligible('sequence', 3) && !C.isLeaderboardEligible('sequence', 2.9)")), True)
+
     print("\n[6. 정적 패리티 · 설정]")
     for token in [
-        "/api/health", "/api/config", "/api/stats", "/api/percentile", "/api/scores",
+        "/api/health", "/api/config", "/api/stats", "/api/percentile", "/api/scores", "/api/leaderboard",
         "rate_limited", "validation", "spam", "method_not_allowed",
         "not_found", "too_large", "invalid_json", "play-scores-v1",
+        "nickname", "gap_to_top10", "gap_to_1st", "already_registered", "not_eligible", "leaderboardCount",
     ]:
         check_true(f"JS API · Python 서버에 '{token}'", token in api_src and token in py_src)
     check_true("JS API에 db_not_configured", "db_not_configured" in api_src)
@@ -344,8 +440,17 @@ def main():
         check_true(f"EN HTML에 {token}", token in html_en)
 
     check_true("schema scores 테이블", "CREATE TABLE IF NOT EXISTS scores" in schema)
+    check_true("schema scores.nickname 컬럼", "nickname TEXT" in schema)
+    check_true("schema 순위표 부분 인덱스", "idx_scores_leaderboard" in schema and "WHERE nickname IS NOT NULL" in schema)
     check_true("schema rate_events 테이블", "CREATE TABLE IF NOT EXISTS rate_events" in schema)
     check_true("schema 인덱스(game,value)", "idx_scores_game_value" in schema)
+    mig = ROOT / "migrations" / "001_add_leaderboard_nickname.sql"
+    check_true("마이그레이션 파일 존재", mig.exists())
+    mig_text = mig.read_text(encoding="utf-8") if mig.exists() else ""
+    check_true("마이그레이션 ALTER→nickname", "ALTER TABLE scores ADD COLUMN nickname TEXT" in mig_text)
+    check_true("마이그레이션 부분 인덱스", "CREATE INDEX IF NOT EXISTS idx_scores_leaderboard" in mig_text)
+    check_true("JS API 가 nickname 컬럼 INSERT", "INSERT INTO scores (game, value, lang, created_at, nickname)" in api_src)
+    check_true("Python 서버가 nickname 컬럼 INSERT", "INSERT INTO scores (game, value, lang, created_at, nickname)" in py_src)
     check_true("wrangler D1 binding DB", 'binding = "DB"' in wrangler and 'database_name = "play-games-db"' in wrangler)
     check_true("wrangler pages build output", 'pages_build_output_dir = "public"' in wrangler)
 

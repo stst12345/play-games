@@ -111,11 +111,14 @@ def canvas_metrics(page):
     }""")
 
 
-def play_reaction_rounds(page, rounds=5, shot_go=None):
+def play_reaction_rounds(page, rounds=5, shot_go=None, delay_ms=130):
     for i in range(rounds):
         page.wait_for_selector('#reaction-zone[data-state="go"]', timeout=8000)
         if shot_go and i == 0:
             page.screenshot(path=str(shot_go))
+        if delay_ms:
+            # 자동화 클릭은 사람보다 너무 빨라(100ms 미만) 순위표 등재 기준에 걸리므로 사람 반응 시간대(~130ms+)로 맞춘다.
+            page.wait_for_timeout(delay_ms)
         page.click("#reaction-zone")
 
 
@@ -161,12 +164,34 @@ def main():
         eq("DOM FAQ 6개", len(ld["@graph"][1]["mainEntity"]), 6)
         eq("허브 FAQ details 6개", page.locator("details.faq-item").count(), 6)
         eq("섹션 앵커 about/faq 존재", page.locator("#about").count() + page.locator("#faq").count(), 2)
+
+        # ── 허브 실시간 TOP 10 순위표 (빈 상태·탭) ──
+        check("허브 순위표 섹션 표시", page.is_visible("#leaderboard") and page.is_visible("#lb-hub"))
+        eq("허브 순위표 제목", page.inner_text("#lb-title"), "🏆 실시간 TOP 10 순위표")
+        eq("허브 순위표 게임 탭 3개", page.locator("#lb-hub [data-lb-game]").count(), 3)
+        eq("허브 순위표 기간 탭 2개", page.locator("#lb-hub [data-lb-period]").count(), 2)
+        eq("기본 게임 탭 reaction 선택", page.get_attribute('#lb-hub [data-lb-game="reaction"]', "aria-selected"), "true")
+        eq("기본 기간 탭 all 선택", page.get_attribute('#lb-hub [data-lb-period="all"]', "aria-selected"), "true")
+        page.wait_for_selector("#lb-hub .lb-empty", timeout=5000)
+        contains("빈 순위표 안내", page.inner_text("#lb-hub .lb-empty"), "아직 순위표에 등록된 기록이 없어요")
+        check("허브 가로 넘침 없음(순위표 포함)", overflow_x(page) <= 1, f"{overflow_x(page)}px")
+        page.click('#lb-hub [data-lb-game="sequence"]')
+        page.wait_for_function("window.PlayGame.lbState.hub.game === 'sequence' && !window.PlayGame.lbState.hub.loading", timeout=5000)
+        eq("게임 탭 전환 → sequence 선택", page.get_attribute('#lb-hub [data-lb-game="sequence"]', "aria-selected"), "true")
+        eq("게임 탭 전환 → reaction 해제", page.get_attribute('#lb-hub [data-lb-game="reaction"]', "aria-selected"), "false")
+        page.click('#lb-hub [data-lb-period="today"]')
+        page.wait_for_function("window.PlayGame.lbState.hub.period === 'today' && !window.PlayGame.lbState.hub.loading", timeout=5000)
+        eq("기간 탭 전환 → today 선택", page.get_attribute('#lb-hub [data-lb-period="today"]', "aria-selected"), "true")
+        page.click('#lb-hub [data-lb-game="reaction"]')
+        page.click('#lb-hub [data-lb-period="all"]')
+        page.wait_for_function("window.PlayGame.lbState.hub.game === 'reaction' && window.PlayGame.lbState.hub.period === 'all' && !window.PlayGame.lbState.hub.loading", timeout=5000)
         page.screenshot(path=str(SHOTS / "01-home-desktop-ko.png"))
 
         # ───────────────── 2. 반응속도 ─────────────────
         print("\n[2. 반응속도 테스트]")
         page.click('[data-play="reaction"]')
         check("게임뷰 표시", page.is_visible("#game-view") and page.is_visible("#panel-reaction"))
+        check("게임뷰에서 허브 순위표 섹션 숨김", not page.is_visible("#leaderboard"))
         eq("게임 제목", page.inner_text("#game-title"), "반응속도 테스트")
         eq("초기 상태 idle", page.get_attribute("#reaction-zone", "data-state"), "idle")
 
@@ -186,6 +211,7 @@ def main():
             if i == 0:
                 page.screenshot(path=str(SHOTS / "02-reaction-go.png"))
                 contains("go 문구", page.inner_text("#reaction-title"), "지금 탭하세요")
+            page.wait_for_timeout(130)
             page.click("#reaction-zone")
             if i < 4:
                 page.wait_for_selector('#reaction-zone[data-state="between"], #reaction-zone[data-state="wait"], #reaction-zone[data-state="go"]', timeout=3000)
@@ -207,6 +233,61 @@ def main():
         eq("결과 카드 캔버스 1080×1080", (cm["w"], cm["h"]), (1080, 1080))
         check("결과 카드 픽셀 그려짐", cm["colors"] > 8 and cm["nonEmpty"] > 100, str(cm))
         page.screenshot(path=str(SHOTS / "03-reaction-result.png"))
+
+        # ── 결과 화면 경쟁 문구 · 닉네임 검증 · 순위표 등록 ──
+        page.wait_for_selector("#res-rank-box:not([hidden])", timeout=5000)
+        contains("경쟁 문구 1위", page.inner_text("#res-rank-line"), "현재 전체 1위")
+        contains("경쟁 문구 문장", page.inner_text("#res-rank-line"), "최고 기록")
+        check("닉네임 폼 표시(등재 기준 충족)", page.is_visible("#lb-form"))
+        page.wait_for_selector("#lb-result .lb-empty", timeout=5000)
+        check("등록 전 결과 순위표 빈 안내", page.locator("#lb-result .lb-empty").count() == 1, page.inner_text("#lb-result .lb-list"))
+        rev_score = int(score_txt.replace("ms", ""))
+        # 클라이언트 검증: 짧은 닉네임·태그·비속어는 요청없이 바로 안내
+        page.fill("#lb-nickname", "A")
+        page.click("#lb-submit")
+        contains("닉네임 1자 오류", page.inner_text("#lb-form-msg"), "2~12자")
+        check("닉네임 입력 오류 표시", page.is_visible("#lb-form") and "is-invalid" in page.get_attribute("#lb-nickname", "class"))
+        page.fill("#lb-nickname", "<b>x</b>")
+        page.click("#lb-submit")
+        contains("닉네임 태그 오류", page.inner_text("#lb-form-msg"), "한글, 영문, 숫자")
+        page.fill("#lb-nickname", "시발")
+        page.click("#lb-submit")
+        contains("닉네임 비속어 오류", page.inner_text("#lb-form-msg"), "사용할 수 없는 단어")
+        eq("검증 실패 시 미등록 유지", api_get(base, "/api/leaderboard?game=reaction&period=all")["count"], 0)
+        page.fill("#lb-nickname", "  테스터1  ")
+        page.click("#lb-submit")
+        page.wait_for_selector("#lb-form", state="hidden", timeout=5000)
+        page.wait_for_selector("#lb-form-done:not([hidden])", timeout=5000)
+        contains("등록 완료 닉네임", page.inner_text("#lb-form-done"), "테스터1")
+        contains("등록 완료 순위", page.inner_text("#lb-form-done"), "현재 전체 1위")
+        page.wait_for_selector("#lb-result .lb-row.is-mine", timeout=5000)
+        contains("결과 순위표 닉네임", page.inner_text("#lb-result .lb-row .lb-nick"), "테스터1")
+        contains("결과 순위표 내 기록 배지", page.inner_text("#lb-result .lb-row.is-mine"), "내 기록")
+        check("결과 순위표 1위 금메달 배지", "medal-1" in page.get_attribute("#lb-result .lb-row .lb-rank", "class"), page.get_attribute("#lb-result .lb-row .lb-rank", "class"))
+        contains("결과 순위표 점수", page.inner_text("#lb-result .lb-row .lb-score"), score_txt)
+        contains("결과 순위표 요약", page.inner_text("#lb-result .lb-summary"), "참여 1명 · 1위")
+        mine_ls = page.evaluate("JSON.parse(localStorage.getItem('play_mine_v1') || '{}')")
+        eq("localStorage play_mine_v1", mine_ls.get("reaction"), {"nickname": "테스터1", "score": rev_score})
+        lb_api = api_get(base, "/api/leaderboard?game=reaction&period=all")
+        eq("API 순위표에 등록", (lb_api["count"], lb_api["entries"][0]["nickname"], lb_api["entries"][0]["score"]), (1, "테스터1", rev_score))
+        eq("등록 후 통계 count 유지", api_get(base, "/api/stats?game=reaction")["stats"]["reaction"]["count"], 1)
+        dup = page.evaluate("""async () => {
+            const id = window.PlayGame.getResult().scoreId;
+            const r = await fetch('/api/scores', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({scoreId: id, nickname: 'Again'})});
+            return { status: r.status, body: await r.json() };
+        }""")
+        eq("같은 기록 재등록 409", (dup["status"], dup["body"].get("error")), (409, "already_registered"))
+        # 결과 순위표 기간/게임 탭
+        page.click('#lb-result [data-lb-period="today"]')
+        page.wait_for_function("window.PlayGame.lbState.result.period === 'today' && !window.PlayGame.lbState.result.loading", timeout=5000)
+        check("결과 순위표 오늘 탭에도 표시", page.locator("#lb-result .lb-row.is-mine").count() == 1)
+        page.click('#lb-result [data-lb-game="memory"]')
+        page.wait_for_function("window.PlayGame.lbState.result.game === 'memory' && !window.PlayGame.lbState.result.loading", timeout=5000)
+        contains("결과 순위표 기억력 탭 빈 안내", page.inner_text("#lb-result .lb-list"), "아직 순위표에 등록된 기록이 없어요")
+        page.click('#lb-result [data-lb-game="reaction"]')
+        page.click('#lb-result [data-lb-period="all"]')
+        page.wait_for_function("window.PlayGame.lbState.result.game === 'reaction' && window.PlayGame.lbState.result.period === 'all' && !window.PlayGame.lbState.result.loading", timeout=5000)
+        page.screenshot(path=str(SHOTS / "17-reaction-result-leaderboard.png"))
 
         # 결과 카드 PNG 저장
         with page.expect_download(timeout=8000) as dl_info:
@@ -244,6 +325,7 @@ def main():
         eq("Space 키로 시작 → wait", page.get_attribute("#reaction-zone", "data-state"), "wait")
         page.click("#btn-back")
         check("뒤로 → 허브", page.is_visible("#hub") and not page.is_visible("#game-view"))
+        check("허브 복귀 시 순위표 섹션 다시 표시", page.is_visible("#leaderboard"))
         check("허브 최고기록 표시", page.inner_text("#best-reaction") == score_txt and "has-best" in page.get_attribute("#best-reaction", "class"),
               page.inner_text("#best-reaction"))
 
@@ -263,12 +345,34 @@ def main():
         contain_en = page.inner_text("#res-save")
         contains("전환 후 버튼 EN", contain_en, "Save result card")
         contains("전환 후 URL /en/", page.evaluate("location.pathname"), "/en/")
+        contains("전환 후 순위표 경쟁 문구 EN", page.inner_text("#res-rank-line"), "overall")
+        contains("전환 후 닉네임 폼 라벨 EN", page.inner_text(".lb-form-label"), "Leave a nickname")
+        eq("전환 후 등록 버튼 EN", page.inner_text("#lb-submit"), "Post to leaderboard")
         page.click('.lang-switch [data-lang="ko"]')
         page.wait_for_timeout(150)
         eq("다시 KO 전환", page.inner_text("#res-title"), "반응속도 테스트")
         page.click("#res-other")
         check("다른 게임 보기 → 허브", page.is_visible("#hub"))
         check("허브 최고기록 표시(KO)", page.inner_text("#best-reaction").endswith("ms"), page.inner_text("#best-reaction"))
+        # 허브 순위표 — 내 기록 하이라이트 · 탭 전환
+        page.wait_for_selector("#lb-hub .lb-row.is-mine", timeout=5000)
+        contains("허브 순위표 내 기록 닉네임", page.inner_text("#lb-hub .lb-row.is-mine"), "테스터1")
+        contains("허브 순위표 내 기록 배지", page.inner_text("#lb-hub .lb-row.is-mine"), "내 기록")
+        eq("허브 순위표 reaction 1건", page.locator("#lb-hub .lb-row").count(), 1)
+        contains("허브 순위표 요약", page.inner_text("#lb-hub .lb-summary"), "참여 1명 · 1위")
+        page.locator("#leaderboard").scroll_into_view_if_needed()
+        page.screenshot(path=str(SHOTS / "18-hub-leaderboard-ko.png"))
+        page.click('#lb-hub [data-lb-game="sequence"]')
+        page.wait_for_function("window.PlayGame.lbState.hub.game === 'sequence' && !window.PlayGame.lbState.hub.loading", timeout=5000)
+        contains("허브 순위표 1~25 빈 안내", page.inner_text("#lb-hub .lb-list"), "아직 순위표에 등록된 기록이 없어요")
+        page.click('#lb-hub [data-lb-period="today"]')
+        page.wait_for_function("window.PlayGame.lbState.hub.period === 'today' && !window.PlayGame.lbState.hub.loading", timeout=5000)
+        eq("허브 순위표 빈 상태 기간 탭 today", page.get_attribute('#lb-hub [data-lb-period="today"]', "aria-selected"), "true")
+        page.click('#lb-hub [data-lb-game="reaction"]')
+        page.wait_for_function("window.PlayGame.lbState.hub.game === 'reaction' && !window.PlayGame.lbState.hub.loading", timeout=5000)
+        check("허브 순위표 오늘 탭에 내 기록", page.locator("#lb-hub .lb-row.is-mine").count() == 1)
+        page.click('#lb-hub [data-lb-period="all"]')
+        page.wait_for_function("window.PlayGame.lbState.hub.period === 'all' && !window.PlayGame.lbState.hub.loading", timeout=5000)
 
         # ───────────────── 3. 1~25 숫자 순서 터치 ─────────────────
         print("\n[3. 1~25 숫자 순서 터치]")
@@ -305,6 +409,17 @@ def main():
         st = api_get(base, "/api/stats?game=sequence")["stats"]["sequence"]
         eq("API sequence 저장 1건", st["count"], 1)
         check("API sequence 값 2자리", abs(st["avg"] - float(seq_score.replace("초", ""))) < 0.011, f"{st['avg']} vs {seq_score}")
+        # 1~25 매크로/비정상 등재 기준(3.0초 이상) — 자동화 클릭은 보통 3초 미만 → 기준 미달 안내·폼 숨김
+        page.wait_for_selector("#res-rank-box:not([hidden])", timeout=5000)
+        seq_val = float(seq_score.replace("초", ""))
+        if seq_val < 3.0:
+            contains("1~25 3초 미만 → 기준 미달 문구", page.inner_text("#res-rank-line"), "순위표 등재 기준")
+            contains("1~25 기준 미달 규칙 표시", page.inner_text("#res-rank-line"), "3.0초 이상")
+            check("1~25 기준 미달 → 닉네임 폼 숨김", not page.is_visible("#lb-form"))
+            check("1~25 기준 미달 → 안내 클래스", "is-ineligible" in page.get_attribute("#res-rank-line", "class"))
+            eq("1~25 기준 미달 → 순위표 미등재", api_get(base, "/api/leaderboard?game=sequence&period=all")["count"], 0)
+        else:
+            check("1~25 3초 이상 → 닉네임 폼 표시", page.is_visible("#lb-form"))
         page.screenshot(path=str(SHOTS / "05-sequence-result.png"))
 
         # ───────────────── 4. 기억력 패턴 ─────────────────
@@ -355,6 +470,21 @@ def main():
         eq("API memory 저장 1건", st["count"], 1)
         eq("API memory best 2", st["best"], 2)
         page.screenshot(path=str(SHOTS / "08-memory-result.png"))
+        # 기억력 결과 — 경쟁 문구 · 닉네임 등록 · 순위표 즉시 갱신
+        page.wait_for_selector("#res-rank-box:not([hidden])", timeout=5000)
+        contains("기억력 경쟁 문구", page.inner_text("#res-rank-line"), "현재 전체 1위")
+        check("기억력 닉네임 폼 표시", page.is_visible("#lb-form"))
+        page.fill("#lb-nickname", "기억왕")
+        page.click("#lb-submit")
+        page.wait_for_selector("#lb-form-done:not([hidden])", timeout=5000)
+        contains("기억력 등록 완료 문구", page.inner_text("#lb-form-done"), "기억왕")
+        page.wait_for_selector("#lb-result .lb-row.is-mine", timeout=5000)
+        contains("기억력 결과 순위표 닉네임", page.inner_text("#lb-result .lb-row .lb-nick"), "기억왕")
+        contains("기억력 결과 순위표 점수", page.inner_text("#lb-result .lb-row .lb-score"), "레벨 2")
+        mem_lb = api_get(base, "/api/leaderboard?game=memory&period=all")
+        eq("기억력 API 순위표 등재", (mem_lb["count"], mem_lb["entries"][0]["nickname"], mem_lb["entries"][0]["score"]), (1, "기억왕", 2))
+        eq("기억력 등록 후 stats count 유지", api_get(base, "/api/stats?game=memory")["stats"]["memory"]["count"], 1)
+        page.screenshot(path=str(SHOTS / "19-memory-result-leaderboard.png"))
         bests = page.evaluate("JSON.parse(localStorage.getItem('play_best_v1') || '{}')")
         eq("localStorage best memory", bests.get("memory"), 2)
         check("허브 복귀 후 최고기록 3개 표시", page.evaluate("""() => {
@@ -363,6 +493,11 @@ def main():
                 && document.getElementById('best-sequence').textContent.endsWith('초')
                 && document.getElementById('best-memory').textContent === '레벨 2';
         }"""))
+        # 허브 순위표는 마지막 게임(기억력)으로 자동 전환되어 내 기록을 하이라이트
+        page.wait_for_function("window.PlayGame.lbState.hub.game === 'memory' && !window.PlayGame.lbState.hub.loading", timeout=5000)
+        eq("허브 순위표 마지막 게임 탭", page.get_attribute('#lb-hub [data-lb-game="memory"]', "aria-selected"), "true")
+        check("허브 순위표 기억력 내 기록 하이라이트", page.locator("#lb-hub .lb-row.is-mine").count() == 1)
+        contains("허브 순위표 기억력 닉네임", page.inner_text("#lb-hub .lb-row.is-mine"), "기억왕")
         check("pageerror/console error 0 (KR 세션)", len(errs) == 0, str(errs[:3]))
         ctx.close()
 
@@ -407,7 +542,11 @@ def main():
         errs = []
         err_hooks(page, errs)
         page.route("**/api/scores", lambda route: route.abort())
+        page.route("**/api/leaderboard**", lambda route: route.abort())
         page.goto(base + "/", wait_until="load")
+        page.wait_for_selector("#lb-hub .lb-status.is-error", timeout=5000)
+        contains("폴백: 순위표 오류 안내", page.inner_text("#lb-hub .lb-status"), "순위표를 불러오지 못했어요")
+        check("폴백: 순위표 오류에도 페이지 정상", page.is_visible("#hub") and page.is_visible("#leaderboard"))
         page.click('[data-play="reaction"]')
         page.click("#reaction-zone")
         play_reaction_rounds(page)
@@ -418,6 +557,10 @@ def main():
         contains("폴백: 백분위 계산됨", page.inner_text("#res-percent"), "%보다 빠릅니다")
         eq("폴백: 참여자 수 문구 없음", page.inner_text("#res-stats"), "")
         contains("폴백: 상위 % 표시", page.inner_text("#res-top"), "상위")
+        check("폴백: 경쟁 문구 숨김", not page.is_visible("#res-rank-box"))
+        check("폴백: 닉네임 폼 숨김", not page.is_visible("#lb-form"))
+        page.wait_for_selector("#lb-result .lb-status.is-error", timeout=5000)
+        contains("폴백: 결과 순위표 오류 안내", page.inner_text("#lb-result .lb-status"), "순위표를 불러오지 못했어요")
         bests = page.evaluate("JSON.parse(localStorage.getItem('play_best_v1') || '{}')")
         check("폴백: 기기에 최고기록 저장", isinstance(bests.get("reaction"), int), str(bests))
         page.unroute("**/api/scores")
@@ -441,6 +584,12 @@ def main():
         contains("EN title", page.title(), "Mini Game Hub")
         eq("EN h1", page.inner_text("h1"), "Three brain & reaction mini games, done in a minute!")
         eq("EN 카드 3개", page.locator(".game-card").count(), 3)
+        eq("EN 순위표 제목", page.inner_text("#lb-title"), "🏆 Live TOP 10 Leaderboard")
+        eq("EN 기간 탭 라벨", page.inner_text('#lb-hub [data-lb-period="all"]'), "All time")
+        eq("EN 게임 탭 라벨", page.inner_text('#lb-hub [data-lb-game="reaction"]'), "Reaction time")
+        page.wait_for_function("!window.PlayGame.lbState.hub.loading && window.PlayGame.lbState.hub.data", timeout=5000)
+        check("EN 허브 순위표 로드", page.locator("#lb-hub .lb-row").count() >= 1, page.locator("#lb-hub .lb-row").count())
+        contains("EN 순위표 요약", page.inner_text("#lb-hub .lb-summary"), "players")
         eq("EN 플레이 버튼 문구", page.inner_text('[data-play="reaction"]'), "Play")
         eq("EN 최고기록 없음 문구", page.inner_text("#best-reaction"), "No record yet")
         eq("EN 탭 제목", page.inner_text('[data-play="reaction"]'), "Play")
@@ -463,12 +612,29 @@ def main():
         page.wait_for_function("document.getElementById('res-copy-msg').textContent.includes('Copied')", timeout=5000)
         clip = page.evaluate("navigator.clipboard.readText()")
         contains("EN 도전 링크 /en/", clip, "https://play.1yeol.com/en/?game=reaction&score=")
+        # EN 경쟁 문구 · 닉네임 등록
+        page.wait_for_selector("#res-rank-box:not([hidden])", timeout=5000)
+        contains("EN 경쟁 문구", page.inner_text("#res-rank-line"), "overall")
+        check("EN 닉네임 폼 표시", page.is_visible("#lb-form"))
+        eq("EN 폼 라벨", page.inner_text(".lb-form-label"), "Leave a nickname to join the leaderboard")
+        eq("EN 등록 버튼", page.inner_text("#lb-submit"), "Post to leaderboard")
+        eq("EN 입력 placeholder", page.get_attribute("#lb-nickname", "placeholder"), "Nickname (2–12 characters)")
+        page.fill("#lb-nickname", "EnglishAce")
+        page.click("#lb-submit")
+        page.wait_for_selector("#lb-form-done:not([hidden])", timeout=5000)
+        contains("EN 등록 완료 문구", page.inner_text("#lb-form-done"), "Posted to the leaderboard as 'EnglishAce'")
+        page.wait_for_selector("#lb-result .lb-row.is-mine", timeout=5000)
+        contains("EN 결과 순위표 닉네임", page.inner_text("#lb-result .lb-row.is-mine"), "EnglishAce")
+        contains("EN 결과 순위표 내 기록 배지", page.inner_text("#lb-result .lb-row.is-mine"), "My record")
+        eq("EN 결과 순위표 제목", page.inner_text("#lb-result .lb-result-title"), "🏆 Live TOP 10 Leaderboard")
 
         # EN → KR 토글
         page.click('.lang-switch [data-lang="ko"]')
         page.wait_for_timeout(150)
         eq("EN→KO lang", page.evaluate("document.documentElement.lang"), "ko")
         eq("EN→KO 결과 제목", page.inner_text("#res-title"), "반응속도 테스트")
+        contains("EN→KO 등록 완료 문구", page.inner_text("#lb-form-done"), "닉네임으로 순위표에 등록했어요")
+        contains("EN→KO 순위표 제목", page.inner_text("#lb-result .lb-result-title"), "실시간 TOP 10 순위표")
         contains("EN→KO URL", page.evaluate("location.pathname"), "/")
         check("EN 세션 pageerror 0", len(errs) == 0, str(errs[:2]))
         ctx.close()
@@ -481,19 +647,38 @@ def main():
         err_hooks(page, errs)
         page.goto(base + "/", wait_until="load")
         check("모바일 허브 가로 넘침 0", overflow_x(page) <= 1, f"{overflow_x(page)}px")
+        page.wait_for_function("!window.PlayGame.lbState.hub.loading && window.PlayGame.lbState.hub.data", timeout=5000)
+        check("모바일 허브 순위표 행 표시", page.locator("#lb-hub .lb-row").count() >= 2, page.locator("#lb-hub .lb-row").count())
+        check("모바일 허브 순위표 가로 넘침 0", overflow_x(page) <= 1, f"{overflow_x(page)}px")
         page.screenshot(path=str(SHOTS / "11-mobile-home.png"))
+        page.locator("#leaderboard").scroll_into_view_if_needed()
+        page.screenshot(path=str(SHOTS / "20-mobile-leaderboard.png"))
+        page.locator("#hub").scroll_into_view_if_needed()
         page.click('[data-play="reaction"]')
         check("모바일 게임뷰 가로 넘침 0", overflow_x(page) <= 1, f"{overflow_x(page)}px")
         page.click("#reaction-zone")
         page.wait_for_selector('#reaction-zone[data-state="go"]', timeout=5000)
         page.screenshot(path=str(SHOTS / "12-mobile-reaction-go.png"))
+        page.wait_for_timeout(130)
         page.click("#reaction-zone")
         # 나머지 4회
         for _ in range(4):
             page.wait_for_selector('#reaction-zone[data-state="go"]', timeout=8000)
+            page.wait_for_timeout(130)
             page.click("#reaction-zone")
         page.wait_for_selector('#result-panel[data-source="api"]', timeout=8000)
         check("모바일 결과 가로 넘침 0", overflow_x(page) <= 1, f"{overflow_x(page)}px")
+        page.wait_for_selector("#res-rank-box:not([hidden])", timeout=5000)
+        contains("모바일 경쟁 문구", page.inner_text("#res-rank-line"), "현재 전체")
+        check("모바일 닉네임 폼 표시", page.is_visible("#lb-form"))
+        check("모바일 결과(폼·순위표) 가로 넘침 0", overflow_x(page) <= 1, f"{overflow_x(page)}px")
+        page.fill("#lb-nickname", "모바일1")
+        page.click("#lb-submit")
+        page.wait_for_selector("#lb-form-done:not([hidden])", timeout=5000)
+        contains("모바일 등록 완료", page.inner_text("#lb-form-done"), "모바일1")
+        page.wait_for_selector("#lb-result .lb-row.is-mine", timeout=5000)
+        contains("모바일 결과 순위표 닉네임", page.inner_text("#lb-result .lb-row.is-mine"), "모바일1")
+        check("모바일 등록 후 가로 넘침 0", overflow_x(page) <= 1, f"{overflow_x(page)}px")
         with page.expect_download(timeout=8000) as dl2:
             page.click("#res-save")
         check("모바일 PNG 다운로드", dl2.value.suggested_filename == "play-reaction-result.png", dl2.value.suggested_filename)
@@ -525,6 +710,12 @@ def main():
         check("EN 모바일 가로 넘침 0", overflow_x(page) <= 1, f"{overflow_x(page)}px")
         eq("EN 모바일 플레이 버튼", page.inner_text('[data-play="memory"]'), "Play")
         page.screenshot(path=str(SHOTS / "16-mobile-home-en.png"))
+        page.wait_for_function("!window.PlayGame.lbState.hub.loading && window.PlayGame.lbState.hub.data", timeout=5000)
+        eq("EN 모바일 순위표 제목", page.inner_text("#lb-title"), "🏆 Live TOP 10 Leaderboard")
+        page.locator("#leaderboard").scroll_into_view_if_needed()
+        check("EN 모바일 순위표 가로 넘침 0", overflow_x(page) <= 1, f"{overflow_x(page)}px")
+        check("EN 모바일 순위표 행 표시", page.locator("#lb-hub .lb-row").count() >= 1, page.locator("#lb-hub .lb-row").count())
+        page.screenshot(path=str(SHOTS / "21-mobile-leaderboard-en.png"))
         check("EN 모바일 pageerror 0", len(errs) == 0, str(errs[:2]))
         ctx.close()
 

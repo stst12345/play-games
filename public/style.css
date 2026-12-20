@@ -170,6 +170,46 @@ button{font-family:inherit}
 .res-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
 .res-copy-msg{min-height:20px;margin:8px 0 0;font-size:12.5px;color:var(--brand2);font-weight:700}
 
+/* ── 실시간 TOP 10 순위표 ── */
+.res-rank{margin:12px auto 0;max-width:560px;font-size:15.5px;font-weight:900;color:var(--brand);background:#ffd84d14;border:1.5px solid #ffd84d55;border-radius:12px;padding:10px 14px;line-height:1.45}
+.res-rank.is-ineligible{color:var(--muted);background:#ffffff0d;border-color:var(--line);font-weight:700;font-size:13px}
+.lb-form{margin:14px auto 0;max-width:560px;background:var(--bg2);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left}
+.lb-form-label{display:block;font-size:13px;font-weight:800;color:var(--brand2);margin-bottom:8px}
+.lb-form-row{display:flex;gap:8px;flex-wrap:wrap}
+.lb-input{flex:1;min-width:0;width:100%;border:2px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:700;padding:10px 14px}
+.lb-input:focus{outline:none;border-color:var(--brand)}
+.lb-input.is-invalid{border-color:var(--red)}
+.lb-submit{white-space:nowrap}
+.lb-form-hint{margin:7px 0 0;font-size:11.5px;color:var(--muted)}
+.lb-form-msg{min-height:18px;margin:6px 0 0;font-size:12.5px;font-weight:700;color:var(--brand2)}
+.lb-form-msg.is-error{color:var(--red)}
+.lb-form-done{margin:12px auto 0;max-width:560px;font-size:14px;font-weight:900;color:#1a1440;background:var(--brand2);border-radius:12px;padding:10px 14px}
+.lb-section{padding-bottom:6px}
+.lb-widget{background:var(--card);border:2px solid var(--line);border-radius:20px;padding:16px;box-shadow:var(--shadow)}
+.lb-controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:10px}
+.lb-tabs{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.lb-tab{border:2px solid var(--line);background:var(--bg2);color:var(--muted);font-weight:800;font-size:13px;padding:7px 12px;border-radius:999px;cursor:pointer}
+.lb-tab.is-on{background:var(--brand);color:#1a1440;border-color:#1a1440}
+.lb-tab:focus-visible{outline:3px solid var(--brand2);outline-offset:2px}
+.lb-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.lb-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;align-items:center;gap:10px;background:var(--bg2);border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;font-size:14px;min-width:0}
+.lb-row.lb-top{border-color:#ffd84d66}
+.lb-row.is-mine{border-color:var(--brand2);background:#7cf0c81a;box-shadow:inset 0 0 0 1.5px #7cf0c855}
+.lb-rank{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:999px;background:#ffffff14;font-weight:900;font-size:13px;font-variant-numeric:tabular-nums}
+.lb-rank.medal-1{background:linear-gradient(160deg,#ffe680,#e0a800);color:#3a2a00;box-shadow:0 0 10px #ffd84d66}
+.lb-rank.medal-2{background:linear-gradient(160deg,#e9edf6,#9aa7bd);color:#20283a}
+.lb-rank.medal-3{background:linear-gradient(160deg,#eab48a,#b06a35);color:#3a1f0a}
+.lb-nick{font-weight:800;overflow-wrap:anywhere;min-width:0}
+.lb-mine-tag{margin-left:6px;font-size:10.5px;font-weight:900;color:#1a1440;background:var(--brand2);border-radius:999px;padding:1px 7px;vertical-align:middle;white-space:nowrap}
+.lb-score{font-weight:900;color:var(--brand);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lb-date{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lb-empty{list-style:none;padding:14px;text-align:center;color:var(--muted);font-size:13.5px;background:var(--bg2);border-radius:12px;border:1.5px dashed var(--line)}
+.lb-summary{margin:10px 0 0;font-size:12px;color:var(--muted);text-align:center;font-weight:700}
+.lb-status{min-height:18px;margin:6px 0 0;font-size:12.5px;color:var(--muted);text-align:center}
+.lb-status.is-error{color:var(--red)}
+.lb-result-widget{margin-top:18px;text-align:left}
+.lb-result-title{margin:0 0 10px;font-size:16px;font-weight:900;text-align:center}
+
 /* ── 본문/FAQ/푸터 ── */
 .content h2{margin-bottom:14px}
 .content h3{margin:26px 0 8px;font-size:17px;font-weight:900;letter-spacing:-.01em}
@@ -207,5 +247,16 @@ button{font-family:inherit}
   .res-actions .btn-primary,.res-actions .btn-ghost{width:100%}
   .challenge-actions{width:100%}
   .challenge-actions button{flex:1}
+  .lb-widget{padding:12px 10px}
+  .lb-controls{align-items:stretch}
+  .lb-tabs{width:100%}
+  .lb-tab{font-size:12.5px;padding:6px 10px}
+  .lb-row{grid-template-columns:32px minmax(0,1fr) auto auto;gap:6px;padding:7px 9px;font-size:13px}
+  .lb-rank{width:26px;height:26px;font-size:12px}
+  .lb-date{font-size:10.5px}
+  .lb-form{padding:12px 10px}
+  .lb-form-row{flex-direction:column}
+  .lb-form-row .lb-submit{width:100%}
+  .lb-input{font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none !important;scroll-behavior:auto !important}}

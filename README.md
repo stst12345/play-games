@@ -12,13 +12,23 @@
 ## 결과 & 공유
 
 - 게임 완료 시 **등급(5단계) · 전체 백분위(상위 %) · 참여자 수/평균** 표시
+- **🏆 실시간 TOP 10 순위표**: 허브와 결과 화면에서 게임별(반응속도·1~25·기억력) × 기간별(전체 / 오늘 KST) TOP 10을 탭으로 조회. 1~3위 금/은/동 메달 배지, 내 기록 하이라이트(`localStorage play_mine_v1`), 참여자 수·1위/10위 기준값 표시
+- 결과 화면의 **경쟁 문구**(`현재 전체 O위! 1위까지 OOO 차이!` / `10위까지 OOO 남았어요!`)와 **닉네임 입력 + "순위표에 기록 올리기"** 폼(한 판당 1회 등록, 등록 후 순위표 즉시 갱신). 등재 기준 미달 기록은 통계에만 저장되고 순위표에는 올라가지 않음
 - **`<canvas>` 결과 카드 PNG(1080×1080)** 를 브라우저에서 바로 생성·다운로드 (`play-<game>-result.png`, 서버 전송 0건)
 - **도전 링크 복사** (`https://play.1yeol.com/?game=reaction&score=245&p=12&v=1`) → 받은 사람 화면 상단에 "친구가 보낸 도전장" 배너 → 바로 도전. 모바일은 Web Share API 버튼도 노출
 - 최고 기록은 브라우저 `localStorage`(`play_best_v1`)에 게임별로 저장
 
+## 실시간 TOP 10 순위표 규칙
+
+- **등재 기준(매크로·비정상 기록 차단)**: 반응속도 `>= 100ms`, 1~25 `>= 3.0초`, 기억력 레벨 `1~25` — 기준 밖 기록은 익명 통계에는 저장되지만 순위표에는 등재되지 않음(HTML/서버 조회 모두에서 필터)
+- **닉네임(선택)**: 앞뒤 공백 제거·공백 축소, 2~12자, 한글·영문·숫자·공백·`_`·`-` 만 허용(그 외 문자·HTML 태그 입력 거절 + 출력 시 HTML 이스케이프), 기본 비속어 필터. 한 기록(`scoreId`)당 1회 등록(중복 409), 등록 요청 1시간 200건 제한(`rate_events action='leaderboard'`)
+- **순위**: `reaction`·`sequence`(1~25, 별칭 `numbers`) 오름차순, `memory` 내림차순. 동점은 같은 순위(1 + 나보다 좋은 기록 수), `gap_to_top10`(10위까지 차이) / `gap_to_1st`(10위권이면 1위까지 차이), 기준 미달이면 `rank: null`
+- **오늘**: 한국 시간(KST, UTC+9) 오늘 00:00 이후 기록만 (`created_at >= KST 자정 ISO`)
+- 닉네임이 없던 기존 익명 행(`nickname IS NULL`)과 기존 통계·백분위는 그대로 유지(호환 마이그레이션 `migrations/001_add_leaderboard_nickname.sql`)
+
 ## 백분위 계산 (D1 익명 통계 + 내장 기준 분포)
 
-- 저장하는 것은 **게임 종류 · 점수 · 시각 · 언어(ko/en)** 뿐입니다. 개인정보·댓글·계정 없음.
+- 저장하는 것은 **게임 종류 · 점수 · 시각 · 언어(ko/en)** 와, 순위표 등록을 선택한 경우에만 **직접 입력한 닉네임(선택)** 입니다. 실명·이메일·전화번호·계정 없음.
 - 백분위 = 내장 기준 분포(가중치 200명)와 D1에 저장된 실제 익명 점수를 합산:
   `p = (baseP × 200 + beaten × 100) / (200 + storedCount)` (0.5~99.5% 클램프)
   - 반응속도: 정규분포 평균 273ms, 표준편차 50ms (낮을수록 좋음)
@@ -35,9 +45,11 @@
 | GET | `/api/config` | 사이트 설정 · 애드센스 3슬롯 · 게임 목록 · baselineWeight · rateLimitPerHour |
 | GET | `/api/stats[?game=reaction]` | 게임별 `{count, todayCount, avg, best}` · total |
 | GET | `/api/percentile?game=&value=` | 저장 없이 백분위·top·grade·total·avg·best 조회 |
-| POST | `/api/scores` | `{game, value, lang, website(허니팟)}` → 201 `{ok, value, percentile, top, grade, total, avg, best}` |
+| GET | `/api/leaderboard?game=&period=all\|today` | TOP 10 `{entries:[{rank,nickname,score,created_at}], count, topScore, tenthScore, order, ...}` (`game` 별칭 `numbers`→`sequence`) |
+| POST | `/api/scores` | `{game, value, lang, website(허니팟), nickname?}` → 201 `{ok, id, value, percentile, top, grade, total, avg, best, eligible, registered, nickname, rank, in_top10, gap_to_top10, gap_to_1st, leaderboardCount, topScore, tenthScore}` |
+| POST | `/api/scores` (닉네임 등록 모드) | `{scoreId, nickname, website}` → 200(기존 익명 기록 1건에 닉네임 부착, 통계 행 추가 없음) · `409 already_registered` · `400 not_eligible/validation` · `404 not_found` |
 
-오류: `400 validation/spam/invalid_json`, `413 too_large`, `429 rate_limited`, `405 method_not_allowed`, `404 not_found`, `500 db_not_configured/server_error`.
+오류: `400 validation/not_eligible/spam/invalid_json`, `404 not_found`, `409 already_registered`, `413 too_large`, `429 rate_limited`, `405 method_not_allowed`, `500 db_not_configured/server_error`.
 
 ## 파일 구성
 
@@ -46,7 +58,7 @@ public/index.html         KR 메인 (허브·게임 3종·결과·소개·FAQ·�
 public/en/index.html      EN 정적 메인 (tools/build_en.py 생성 — 수정 금지, 스크립트로 재생성)
 public/style.css          스타일 (다크 인디고 · 반응형 · 모바일 390px)
 public/app.js             게임 로직 · 결과 카드 canvas · 공유 · API 호출/폴백 (window.PlayCore/PlayGame)
-public/i18n-data.js       KR/EN 문구 사전 (window.PLAY_I18N, 165키 × 2언어)
+public/i18n-data.js       KR/EN 문구 사전 (window.PLAY_I18N, 201키 × 2언어)
 public/i18n.js            언어 결정(?lang → /en → localStorage → navigator.language) · 즉시 전환 · 메타/JSON-LD 갱신
 public/privacy.html · public/en/privacy.html   개인정보처리방침 (KR/EN)
 public/ads.txt · robots.txt · sitemap.xml · _headers · og-image.png
@@ -54,7 +66,7 @@ tools/build_en.py         en/index.html 생성기 + ko JSON-LD 동기화 (--chec
 tools/make_og.py          og-image.png(1200×630) 생성기
 functions/api/[[path]].js Cloudflare Pages Functions API (D1)
 local_server.py           로컬 테스트 서버 (SQLite 동일 계약 + public/ 정적 서빙)
-schema.sql · wrangler.toml (D1 바인딩 DB · pages_build_output_dir=public)
+schema.sql · migrations/001_add_leaderboard_nickname.sql · wrangler.toml (D1 바인딩 DB · pages_build_output_dir=public)
 tests/test_core.py        순수 로직 단위 · JS↔Py 패리티 · 정적 상수
 tests/test_api.py         local_server HTTP API 계약 테스트
 tests/test_i18n.py        KR/EN 정적 SEO · 사전 · 광고 슬롯 · sitemap · build_en --check
@@ -76,10 +88,10 @@ tests/test_ui.py          Playwright UI 실동작 + 스크린샷(screenshots/)
 ```bash
 python3 local_server.py --port 8787 --reset      # http://127.0.0.1:8787
 python3 tools/build_en.py                        # i18n-data.js 수정 후 en/index.html 재생성
-python3 tests/test_core.py                       # 253건
-python3 tests/test_api.py                        # 163건
-python3 tests/test_i18n.py                       # 123건
-LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu python3 tests/test_ui.py   # 153건 + 스크린샷 16장
+python3 tests/test_core.py                       # 440건
+python3 tests/test_api.py                        # 462건
+python3 tests/test_i18n.py                       # 202건
+LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu python3 tests/test_ui.py   # 245건 + 스크린샷 21장
 ```
 
 ## 배포 (표준 파이프라인)
@@ -90,7 +102,8 @@ GitHub `stst12345/play-games` → Cloudflare Pages(프로젝트 `play-games`, Gi
 
 - **라이브**: https://play.1yeol.com · https://play.1yeol.com/en/ — HTTP 200 · SSL 정상 · `http→https` 301
 - **저장소**: https://github.com/stst12345/play-games (공개) · Pages `play-games` → https://play-games-7en.pages.dev
-- **D1**: `play-games-db` (`395f5f76-25ea-4c57-8de2-8b9902a5edd3`) — `scores`·`rate_events` 테이블 적용, `/api/health` db ok
+- **D1**: `play-games-db` (`395f5f76-25ea-4c57-8de2-8b9902a5edd3`) — `scores`(nickname 포함)·`rate_events` 테이블과 순위표 부분 인덱스 적용, `/api/health` db ok
+- **TOP 10 순위표**: 2026-12-20 라이브 추가 — `scores.nickname` 마이그레이션 적용, `/api/leaderboard` KR/EN 허브·결과 화면 탭, 경쟁 문구·닉네임 등록 폼
 - **애드센스 3슬롯**: `1126050140`(상단 디스플레이, 라이브 렌더 986×280) · `7499886808`(중간 인아티클) · `9906044944`(하단 멀티플렉스) — 3슬롯 모두 `adsbygoogle-status=done` 요청 확인
-- **테스트**: 로컬 692건(core 253 · api 163 · i18n 123 · ui 153) + 라이브 검증 87/87 (`work/play-games-live-check.py`, `work/play-games-live/`)
+- **테스트**: 로컬 1349건(core 440 · api 462 · i18n 202 · ui 245) + 라이브 검증 (`work/play-games-leaderboard-live-check.py`, `work/play-games-live/`)
 - **서치콘솔**: `sitemap.xml` 제출 성공(4 URL), `https://play.1yeol.com/` 색인 생성 요청은 일일 할당량 초과로 다음 날 이월
