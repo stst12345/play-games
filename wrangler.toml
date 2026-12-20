@@ -1,0 +1,13 @@
+name = "play-games"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+# Cloudflare D1 바인딩 — 실제 배포 시 database_id를 발급값으로 교체한다.
+[[d1_databases]]
+binding = "DB"
+database_name = "play-games-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+# 1시간당 IP 기준 점수 제출 한도 (익명 통계 도배 방지)
+RATE_LIMIT_PER_HOUR = "200"
