@@ -19,21 +19,21 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://play.1yeol.com/"/>
   </url>
   <url>
-    <loc>https://play.1yeol.com/privacy.html</loc>
+    <loc>https://play.1yeol.com/privacy</loc>
     <lastmod>2026-12-20</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.3</priority>
-    <xhtml:link rel="alternate" hreflang="ko" href="https://play.1yeol.com/privacy.html"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://play.1yeol.com/en/privacy.html"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://play.1yeol.com/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://play.1yeol.com/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://play.1yeol.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://play.1yeol.com/privacy"/>
   </url>
   <url>
-    <loc>https://play.1yeol.com/en/privacy.html</loc>
+    <loc>https://play.1yeol.com/en/privacy</loc>
     <lastmod>2026-12-20</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.2</priority>
-    <xhtml:link rel="alternate" hreflang="ko" href="https://play.1yeol.com/privacy.html"/>
-    <xhtml:link rel="alternate" hreflang="en" href="https://play.1yeol.com/en/privacy.html"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://play.1yeol.com/privacy.html"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://play.1yeol.com/privacy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://play.1yeol.com/en/privacy"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://play.1yeol.com/privacy"/>
   </url>
 </urlset>

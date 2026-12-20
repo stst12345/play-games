@@ -316,7 +316,7 @@ def main():
         ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9", "xhtml": "http://www.w3.org/1999/xhtml"}
         locs = [e.text for e in root.findall("sm:url/sm:loc", ns)]
         check("sitemap URL 4개", len(locs), 4)
-        check_true("sitemap ko/en/privacy 포함", "https://play.1yeol.com/" in locs and "https://play.1yeol.com/en/" in locs and "https://play.1yeol.com/privacy.html" in locs and "https://play.1yeol.com/en/privacy.html" in locs)
+        check_true("sitemap ko/en/privacy 포함", "https://play.1yeol.com/" in locs and "https://play.1yeol.com/en/" in locs and "https://play.1yeol.com/privacy" in locs and "https://play.1yeol.com/en/privacy" in locs)
         alts = root.findall("sm:url[1]/xhtml:link", ns)
         check("sitemap 첫 URL alternate 3개", len(alts), 3)
 

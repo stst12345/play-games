@@ -158,7 +158,7 @@ def main():
     check_true("EN og:url", 'content="https://play.1yeol.com/en/" data-i18n-attr="content:meta.ogUrl"' in html_en)
     check_true("EN og:locale", 'content="en_US" data-i18n-attr="content:meta.ogLocale"' in html_en)
     check_true("EN h1 = en hero.title", f'<h1 data-i18n="hero.title">{en["hero.title"]}</h1>' in html_en)
-    check_true("EN privacy 링크", 'href="/en/privacy.html"' in html_en)
+    check_true("EN privacy 링크", 'href="/en/privacy"' in html_en)
     check_true("EN 애셋 절대경로", 'href="/style.css' in html_en and 'src="/i18n-data.js"' in html_en and 'src="/i18n.js"' in html_en and 'src="/app.js' in html_en)
     en_visible = strip_tags(html_en)
     check_true("EN 본문에 한글 없음", not re.search(r"[가-힣]", en_visible))
@@ -206,14 +206,14 @@ def main():
     locs = [u.find("sm:loc", ns).text for u in urls]
     check("sitemap loc", locs, [
         "https://play.1yeol.com/", "https://play.1yeol.com/en/",
-        "https://play.1yeol.com/privacy.html", "https://play.1yeol.com/en/privacy.html",
+        "https://play.1yeol.com/privacy", "https://play.1yeol.com/en/privacy",
     ])
     for i, u in enumerate(urls):
         links = u.findall("xhtml:link", ns)
         check(f"sitemap URL {i+1} alternate 3개", len(links), 3)
         hl = {l.get("hreflang"): l.get("href") for l in links}
-        check(f"sitemap URL {i+1} hreflang", hl.get("ko"), "https://play.1yeol.com/" if i < 2 else "https://play.1yeol.com/privacy.html")
-        check(f"sitemap URL {i+1} en", hl.get("en"), "https://play.1yeol.com/en/" if i < 2 else "https://play.1yeol.com/en/privacy.html")
+        check(f"sitemap URL {i+1} hreflang", hl.get("ko"), "https://play.1yeol.com/" if i < 2 else "https://play.1yeol.com/privacy")
+        check(f"sitemap URL {i+1} en", hl.get("en"), "https://play.1yeol.com/en/" if i < 2 else "https://play.1yeol.com/en/privacy")
     check_true("sitemap lastmod", "<lastmod>2026-12-20</lastmod>" in sitemap)
 
     check_true("robots Sitemap", "Sitemap: https://play.1yeol.com/sitemap.xml" in robots)
@@ -223,8 +223,8 @@ def main():
     check_true("_headers API no-store", "/api/*" in headers and "no-store" in headers)
 
     for label, html, lang, canon, alt in (
-        ("KO privacy", priv_ko, "ko", "https://play.1yeol.com/privacy.html", "/en/privacy.html"),
-        ("EN privacy", priv_en, "en", "https://play.1yeol.com/en/privacy.html", "/privacy.html"),
+        ("KO privacy", priv_ko, "ko", "https://play.1yeol.com/privacy", "/en/privacy"),
+        ("EN privacy", priv_en, "en", "https://play.1yeol.com/en/privacy", "/privacy"),
     ):
         check_true(f"{label} lang", f'<html lang="{lang}">' in html)
         check_true(f"{label} canonical", f'<link rel="canonical" href="{canon}">' in html)
