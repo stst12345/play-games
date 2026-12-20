@@ -114,8 +114,8 @@ def apply_translations(src, table, lang):
 def absolutize_assets(src):
     repls = [
         ('<link rel="stylesheet" href="style.css', '<link rel="stylesheet" href="/style.css'),
-        ('<script src="i18n-data.js"', '<script src="/i18n-data.js"'),
-        ('<script src="i18n.js"', '<script src="/i18n.js"'),
+        ('<script src="i18n-data.js', '<script src="/i18n-data.js'),
+        ('<script src="i18n.js', '<script src="/i18n.js'),
         ('<script src="app.js', '<script src="/app.js'),
     ]
     for a, b in repls:

@@ -179,7 +179,20 @@ def main():
     check_true("EN og:locale", 'content="en_US" data-i18n-attr="content:meta.ogLocale"' in html_en)
     check_true("EN h1 = en hero.title", f'<h1 data-i18n="hero.title">{en["hero.title"]}</h1>' in html_en)
     check_true("EN privacy 링크", 'href="/en/privacy"' in html_en)
-    check_true("EN 애셋 절대경로", 'href="/style.css' in html_en and 'src="/i18n-data.js"' in html_en and 'src="/i18n.js"' in html_en and 'src="/app.js' in html_en)
+    check_true("EN 애셋 절대경로", 'href="/style.css' in html_en and 'src="/i18n-data.js' in html_en and 'src="/i18n.js' in html_en and 'src="/app.js' in html_en)
+
+    print("\n[4-1. 정적 자산 캐시 버스팅]")
+    asset_ver = "20261220c"
+    for label, html, lead in (("KO", html_ko, ""), ("EN", html_en, "/")):
+        for asset in ("style.css", "i18n-data.js", "i18n.js", "app.js"):
+            attr = "href" if asset == "style.css" else "src"
+            frag = f'{attr}="{lead}{asset}?v={asset_ver}"'
+            check_true(f"{label} {asset} ?v={asset_ver}", frag in html)
+        bare = re.findall(
+            r'(?:href|src)="' + re.escape(lead) + r'(?:style\.css|i18n-data\.js|i18n\.js|app\.js)(?:\?v=(?!' + asset_ver + r')[^"]*)?"',
+            html,
+        )
+        check(f"{label} 버전 없는/구버전 자산 참조 없음", bare, [])
     en_visible = strip_tags(html_en)
     check_true("EN 본문에 한글 없음", not re.search(r"[가-힣]", en_visible))
     check_true("EN 본문 영어 포함", "Three brain & reaction mini games" in en_visible or "Three brain &amp; reaction mini games" in en_visible or "Three brain" in en_visible)

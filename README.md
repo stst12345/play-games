@@ -90,9 +90,11 @@ python3 local_server.py --port 8787 --reset      # http://127.0.0.1:8787
 python3 tools/build_en.py                        # i18n-data.js 수정 후 en/index.html 재생성
 python3 tests/test_core.py                       # 440건
 python3 tests/test_api.py                        # 462건
-python3 tests/test_i18n.py                       # 202건
+python3 tests/test_i18n.py                       # 212건
 LD_LIBRARY_PATH=/workspace/.libs/usr/lib/x86_64-linux-gnu python3 tests/test_ui.py   # 245건 + 스크린샷 21장
 ```
+
+- **정적 자산 캐시 버스팅**: `index.html`의 `style.css`·`i18n-data.js`·`i18n.js`·`app.js` 참조에 `?v=YYYYMMDDx`(현재 `20261220c`)를 붙입니다. 자산을 수정하면 버전을 올린 뒤 `tools/build_en.py`로 `/en/` 페이지를 재생성하세요(`absolutize_assets`가 쿼리 포함 경로를 그대로 절대경로화).
 
 ## 배포 (표준 파이프라인)
 
@@ -105,5 +107,5 @@ GitHub `stst12345/play-games` → Cloudflare Pages(프로젝트 `play-games`, Gi
 - **D1**: `play-games-db` (`395f5f76-25ea-4c57-8de2-8b9902a5edd3`) — `scores`(nickname 포함)·`rate_events` 테이블과 순위표 부분 인덱스 적용, `/api/health` db ok
 - **TOP 10 순위표**: 2026-12-20 라이브 추가 — `scores.nickname` 마이그레이션 적용, `/api/leaderboard` KR/EN 허브·결과 화면 탭, 경쟁 문구·닉네임 등록 폼
 - **애드센스 3슬롯**: `1126050140`(상단 디스플레이, 라이브 렌더 986×280) · `7499886808`(중간 인아티클) · `9906044944`(하단 멀티플렉스) — 3슬롯 모두 `adsbygoogle-status=done` 요청 확인
-- **테스트**: 로컬 1349건(core 440 · api 462 · i18n 202 · ui 245) + 라이브 검증 120/120 (`work/play-games-leaderboard-live-check.py`, `work/play-games-leaderboard-live/`)
+- **테스트**: 로컬 1359건(core 440 · api 462 · i18n 212 · ui 245) + 라이브 검증 120/120 (`work/play-games-leaderboard-live-check.py`, `work/play-games-leaderboard-live/`)
 - **서치콘솔**: `sitemap.xml` 제출 성공(4 URL), `https://play.1yeol.com/` 색인 생성 요청은 일일 할당량 초과로 다음 날 이월
