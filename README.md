@@ -105,5 +105,5 @@ GitHub `stst12345/play-games` → Cloudflare Pages(프로젝트 `play-games`, Gi
 - **D1**: `play-games-db` (`395f5f76-25ea-4c57-8de2-8b9902a5edd3`) — `scores`(nickname 포함)·`rate_events` 테이블과 순위표 부분 인덱스 적용, `/api/health` db ok
 - **TOP 10 순위표**: 2026-12-20 라이브 추가 — `scores.nickname` 마이그레이션 적용, `/api/leaderboard` KR/EN 허브·결과 화면 탭, 경쟁 문구·닉네임 등록 폼
 - **애드센스 3슬롯**: `1126050140`(상단 디스플레이, 라이브 렌더 986×280) · `7499886808`(중간 인아티클) · `9906044944`(하단 멀티플렉스) — 3슬롯 모두 `adsbygoogle-status=done` 요청 확인
-- **테스트**: 로컬 1349건(core 440 · api 462 · i18n 202 · ui 245) + 라이브 검증 (`work/play-games-leaderboard-live-check.py`, `work/play-games-live/`)
+- **테스트**: 로컬 1349건(core 440 · api 462 · i18n 202 · ui 245) + 라이브 검증 120/120 (`work/play-games-leaderboard-live-check.py`, `work/play-games-leaderboard-live/`)
 - **서치콘솔**: `sitemap.xml` 제출 성공(4 URL), `https://play.1yeol.com/` 색인 생성 요청은 일일 할당량 초과로 다음 날 이월
